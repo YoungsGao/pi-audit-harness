@@ -1,28 +1,22 @@
-# pi-audit-harness
+# pi-audit-harness · Java/Spring 源码审计工作台
 
-本地 Agent 源码审计客户端：面向 Java/Spring 源码，用受控 Agent 循环沿**有界候选调用链**做取证分析，产出可复核、可恢复、可导出的审计报告。
+面向负责 Java/Spring 代码审查的安全工程师。一次版本评审中，你可以固定待审源码，打开一条候选路径，逐行核对输入、传播与防护逻辑，再把人工判断和引用的源码一起交给开发团队。
 
-审计结论不来自模型"说了算"：每条判断都必须落到固定源码快照上，机器结论、人工复核与过程记录三者独立保存。
+**交付物是一份可回查的审计报告。** 即使开发分支随后变化，复核人员仍能查看当次快照的文件、行号和证据。材料不足的路径保留为“未知”，方便下一位读者判断还缺什么。
 
 > A local audit workbench for Java/Spring source code. Bounded candidate call chains are investigated by a controlled agent loop; every conclusion must be grounded in a pinned source snapshot and independently reviewed by a human. Chinese-first documentation; the desktop client targets Windows x64.
 
 ![审计分析](docs/technical/assets/ui11-analysis-desktop.png)
 
-<p align="center">
-  <a href="https://youngsgao.github.io/pi-audit-harness/">在线文档站</a> ·
-  <a href="docs/technical/README.md">技术方案（01—21）</a> ·
-  <a href="docs/prd/Agent源码审计客户端-PRD.md">产品需求</a> ·
-  <a href="docs/prototype/index.html">交互原型</a>
-</p>
+## 首版怎么用
 
-## 为什么需要它
+| 谁在使用 | 在工作台完成什么 | 得到什么 |
+| --- | --- | --- |
+| 审计人员 | 导入已获授权的项目，固定版本，选择待查路径，确认可发送给模型的源码范围 | 一次范围明确、可以停止和恢复的审查任务 |
+| 复核人员 | 从路径图打开原文，检查机器引用的证据，写下复核意见 | 独立保存的人工判断、备注与待补证项 |
+| 开发负责人 | 阅读审计人员交付的 HTML，或将 JSON 用于后续处理 | 同一快照和筛选条件下的风险明细、证据与复核状态 |
 
-通用代码助手能读代码，但在安全审计场景里有三个绕不开的问题：结论无法溯源、过程不可中断恢复、机器判断与人工判断混在一起。pi-audit-harness 针对这三点设计：
-
-- **结论可复核**：风险路径必须绑定固定快照中的源码位置和证据编号，无法核验的结论标记为"未知"而不是"安全"。
-- **过程可恢复**：分析任务支持主动停止；重启后校验会话、证据、配置与预算后原样续跑，已提交结果不重复调查。
-- **判断可分离**：机器结论、人工复核状态和阶段过程各自独立存储，导出报告时分别统计，互不覆盖。
-- **发送有边界**：源码、模型和发送范围在分析前显式确认并固定快照；登记、编辑、查询、报告等本地操作不调用模型。
+首版面向 Windows x64 单人桌面场景，目前可从源码运行。产品的公开试用范围、逐项验收办法与安装包发布条件见 [Windows 试用版上线需求](docs/prd/windows-preview.md)。
 
 ## 功能概览
 
@@ -91,4 +85,59 @@ npm run dev
 
 ## 质量基线
 
-当前 Node 回归 **240 项通过、0 失败、0 跳过**（2026-11-09 基线）。QA 覆盖 18 例工程回归、真实证据卡分类、一小时后端运行、50 节点与停止恢复、Windows 安装验收；11-10 完成真实完整模型循环与输出可靠性修正，11-15 完成证据调查�
+2026-12-01 在 Windows 上运行 245 项 Node 回归，244 项通过，0 项失败，1 项真实 Semgrep 集成测试跳过。桌面生产构建与类型检查通过。Lint 报告 2,548 条既有换行符警告，仍需处理才能满足公开试用版的零警告门槛。
+
+既有 QA 记录覆盖 18 个固定样例、一小时后端运行、停止恢复和 Windows 安装验收。证据调查面板与工具配置对照评测见[技术 21](docs/technical/21.证据调查面板对照评测与Java检测增强.md)。
+
+```powershell
+cd desktop
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs   # 单元/集成回归
+npm run build && npm run lint -- --max-warnings=0                            # 类型检查 + 构建 + Lint
+npm run test:security                                                        # 安全边界专项
+npm run test:qa04                                                            # 端到端（需公网，无需付费模型）
+```
+
+## 文档
+
+| 入口 | 内容 |
+| --- | --- |
+| [文档站](https://youngsgao.github.io/pi-audit-harness/) | 项目入口（GitHub Pages，随 main 发布） |
+| [产品需求（PRD）](docs/prd/Agent源码审计客户端-PRD.md) | 需求范围、依赖与验收条目 |
+| [交互原型](docs/prototype/index.html) | 浏览器直接打开的离线交互原型，含未实现内容 |
+| [技术方案](docs/technical/README.md) | 01—21 连续编号：架构、输入、数据、Agent、界面、报告、图资源、安全、交付、评测 |
+| [数据库设计汇报](docs/technical/18.数据库表设计与ER图汇报.md) | 21 表 244 字段与实际外键 ER 图 |
+
+## 目录结构
+
+```
+├─ desktop/      正式桌面客户端与 TypeScript 业务服务（Electron / React / Pi SDK）
+├─ python/       正式本地 MCP 后端（FastMCP：补证查询与静态扫描封装）
+├─ docs/         PRD、交互原型、技术方案 01—21 与离线文档站
+├─ contracts/    跨进程工具结果 JSON Schema
+├─ fixtures/     独立编写的 Java 验收样例与固定测试源
+└─ agent/        早期原型保留（非正式运行路径）
+```
+
+## 安全与隐私
+
+- API Key 存 Windows Credential Manager，不写入仓库、数据库或日志；界面拒绝回显密钥。
+- 运行 SQLite、生成报告、测试产物与个人资料均在 `.gitignore` 范围内，不进入版本库。
+- 发送给模型的源码范围在分析前显式确认；登记、编辑、查询、报告等操作只读本地，不调用模型。
+- 这是应用层访问限制，不是操作系统级沙箱。边界细节与已知限制见[技术 14·安全边界](docs/technical/14.安全边界与不可信输入防护.md)，安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+
+## 状态与限制
+
+- 当前验证平台为 Windows 10/11 x64；macOS/Linux 构建脚本存在但**未经验证**。
+- 模型接口支持 OpenAI Chat Completions 兼容协议，Responses-only 服务不支持；ping 成功不保证供应商能稳定完成工具循环。
+- Windows 安装包尚未作为 GitHub Release 发布，需本地构建（未签名）。
+- 跨语言传播分析、完整依赖解析等不在当前范围，见[技术 07·实现进度与验收](docs/technical/07.实现进度与验收.md)。
+
+## 参与贡献
+
+欢迎提交 Issue 与 Pull Request，请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。提交信息使用 Conventional Commits，推送前运行回归与 Lint。
+
+## 许可证
+
+项目代码以 [MIT](LICENSE) 许可发布。第三方依赖许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `desktop/resources/compliance/` 中由脚本生成的可复现清单。
+
+版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。

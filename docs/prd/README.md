@@ -1,5 +1,7 @@
 # pi-audit-harness 需求看板
 
+准备公开试用时，先阅读 [Windows 试用版上线需求](windows-preview.md)，按用户任务核对交付范围和发布条件。下方看板用于追踪各功能模块。
+
 当前看板包含 15 个父需求、59 个子需求，详情覆盖职责、依赖与验收要求。产品范围以 index.html 和 requirements.json 为准；需求条目与交互原型不等于实现进度。
 
 2026-11-05已按用户确认更新QUERY-01及QRY-03/04/05，默认CodeGraph、basic降级。详情中的PRD原文保留历史背景，现行查询实现见[13 CodeGraph固定快照图](../technical/13.CodeGraph固定快照图与资源管理.md)。
