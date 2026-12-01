@@ -17,4 +17,8 @@
 
 ## 发布
 
-Pages 使用 Deploy from a branch，发布分支 main 的**根目录**。站点静态资源都在 docs/ 下，因此页面地址为 `https://you
+Pages 使用 Deploy from a branch，发布分支 main 的**根目录**。站点静态资源都在 docs/ 下，因此页面地址为 `https://youngsgao.github.io/pi-audit-harness/docs/...`；仓库根的 index.html 只做跳转，避免根路径用 Jekyll 主题渲染出白底页面。不依赖自定义 Actions。
+
+## 归档
+
+`_archive/` 存放不进入站点索引的过程笔记（早期会话交接、内部任务进度等），仅作为仓库历史参考，内容可能过时。
