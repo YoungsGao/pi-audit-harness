@@ -37,6 +37,7 @@ export function TemplatesPage(): React.JSX.Element {
     [error, setError] = useState(''),
     [errors, setErrors] = useState<Record<string, string>>({}),
     [notices, setNotices] = useState<string[]>([])
+  const [showEditor, setShowEditor] = useState(false)
   const mounted = useRef(false),
     locked = useRef(false)
   const dirty = JSON.stringify(draft) !== baseline,
@@ -49,7 +50,7 @@ export function TemplatesPage(): React.JSX.Element {
         if (!mounted.current) return
         if (!result.ok) throw new Error(result.error.code + '：' + result.error.message)
         setCatalog(result.data as TemplateCatalog)
-        setMessage('模板已读取；自定义文档仅作为未经验证的审计参考。')
+        setMessage('')
       })
       .catch((e: unknown) => {
         if (mounted.current) setError(e instanceof Error ? e.message : '模板读取失败')
@@ -62,6 +63,7 @@ export function TemplatesPage(): React.JSX.Element {
     }
   }, [])
   function activate(next: TemplateInput): void {
+    setShowEditor(true)
     setDraft(next)
     setBaseline(JSON.stringify(next))
     setPending(null)
@@ -151,12 +153,19 @@ export function TemplatesPage(): React.JSX.Element {
   return (
     <div className="templates-page">
       <section className="card">
-        <h2>审计知识模板</h2>
-        <p>
-          模板提供审查参考；自定义内容未经验证，不代表新增完整漏洞发现能力。内置 Java
-          候选规则始终保留。
-        </p>
+        <h2>{showEditor ? '模板编辑器' : '模板库'}</h2>
+        <p>内置模板可查看和复制。自定义模板可按版本保存，供项目审查时选用。</p>
         <div className="template-toolbar">
+          {showEditor && (
+            <button type="button" disabled={busy} onClick={() => setShowEditor(false)}>
+              返回模板库
+            </button>
+          )}
+          {!showEditor && dirty && (
+            <button type="button" disabled={busy} onClick={() => setShowEditor(true)}>
+              继续编辑草稿
+            </button>
+          )}
           <button
             type="button"
             className="button-primary"
@@ -208,142 +217,145 @@ export function TemplatesPage(): React.JSX.Element {
           </div>
         )}
       </section>
-      <div className="template-editor-layout">
-        <section className="card">
-          <h2>{draft.templateId ? '查看 / 编辑模板' : '新建知识模板'}</h2>
-          <p>
-            {readOnly ? '内置参考文档，只读。' : '自定义模板 · 未验证'}
-            {draft.expectedRevision ? ` · 当前版本 ${draft.expectedRevision}` : ''}
-          </p>
-          {draft.sourceName && <p>导入来源：{draft.sourceName}（仅文档）</p>}
-          {readOnly && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                request({
-                  ...draft,
-                  templateId: undefined,
-                  expectedRevision: undefined,
-                  origin: 'manual',
-                  sourceName: null
-                })
-              }
-            >
-              基于此文档新建
-            </button>
-          )}
-          <form noValidate onSubmit={(event) => void save(event)}>
-            <fieldset disabled={busy || readOnly}>
-              <legend>模板信息与 Markdown 审计说明</legend>
-              <label>
-                名称
-                <input
-                  aria-label="模板名称"
-                  maxLength={120}
-                  value={draft.name}
-                  aria-invalid={!!errors.name}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-              </label>
-              {errors.name && <p role="alert">{errors.name}</p>}
-              <label>
-                语言
-                <select
-                  aria-label="模板语言"
-                  value={draft.language}
-                  onChange={(e) => setDraft({ ...draft, language: e.target.value })}
-                >
-                  {draft.language !== 'java' && (
-                    <option value={draft.language}>{draft.language}（导入值，需修改）</option>
-                  )}
-                  <option value="java">Java（当前支持）</option>
-                </select>
-              </label>
-              {errors.language && <p role="alert">{errors.language}</p>}
-              <label>
-                漏洞分类
-                <select
-                  aria-label="模板分类"
-                  value={draft.category}
-                  onChange={(e) =>
-                    setDraft({ ...draft, category: e.target.value as TemplateDraft['category'] })
-                  }
-                >
-                  {templateCategories.map((c) => (
-                    <option key={c} value={c}>
-                      {categories[c]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                简介
-                <textarea
-                  aria-label="模板简介"
-                  maxLength={1000}
-                  rows={3}
-                  value={draft.description}
-                  aria-invalid={!!errors.description}
-                  onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                />
-              </label>
-              {errors.description && <p role="alert">{errors.description}</p>}
-              <label>
-                Markdown 正文
-                <textarea
-                  aria-label="模板正文"
-                  rows={18}
-                  value={draft.markdown}
-                  maxLength={16384}
-                  aria-invalid={!!errors.markdown}
-                  onChange={(e) => setDraft({ ...draft, markdown: e.target.value })}
-                />
-              </label>
-              {errors.markdown && <p role="alert">{errors.markdown}</p>}
-              <p className="muted">
-                正文 {utf8Bytes(draft.markdown)} / 16384
-                字节。写明适用范围、输入来源、传播检查、防护约定和限制；无需 JSON。
-              </p>
-              <button type="submit" className="button-primary" data-testid="save-template">
-                {busy ? '处理中…' : '保存模板'}
-              </button>
-            </fieldset>
-          </form>
-        </section>
-        <section className="card" aria-label="模板正文预览">
-          <h2>正文预览</h2>
-          <p className="muted">
-            支持标题、段落、列表、引用和代码块；原始 HTML 与链接作为文本展示，不加载外部内容。
-          </p>
-          <MarkdownPreview markdown={draft.markdown} />
-        </section>
-      </div>
-      <section className="card">
-        <h2>已保存模板（{catalog.total}）</h2>
-        <ul className="template-catalog">
-          {catalog.templates.map((item) => (
-            <li key={item.templateId}>
-              <strong>{item.name}</strong>
-              <span className="audit-badge">
-                {item.origin === 'builtin' ? '内置参考' : '自定义 · 未验证'}
-              </span>
-              <p>
-                {item.language} · {categories[item.category]} · 版本 {item.revision}
-              </p>
-              <p>{item.description}</p>
+      {showEditor ? (
+        <div className="template-editor-layout">
+          <section className="card">
+            <h2>{draft.templateId ? '查看 / 编辑模板' : '新建知识模板'}</h2>
+            <p>
+              {readOnly ? '内置参考文档，只读。' : '自定义模板 · 未验证'}
+              {draft.expectedRevision ? ` · 当前版本 ${draft.expectedRevision}` : ''}
+            </p>
+            {draft.sourceName && <p>导入来源：{draft.sourceName}（仅文档）</p>}
+            {readOnly && (
               <button
                 type="button"
                 disabled={busy}
-                aria-label={`${item.origin === 'builtin' ? '查看' : '编辑'}模板 ${item.name}`}
-                onClick={() => request(editor(item))}
+                onClick={() =>
+                  request({
+                    ...draft,
+                    templateId: undefined,
+                    expectedRevision: undefined,
+                    origin: 'manual',
+                    sourceName: null
+                  })
+                }
               >
-                {item.origin === 'builtin' ? '查看内置模板' : '编辑模板'}
+                基于此文档新建
               </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+            )}
+            <form noValidate onSubmit={(event) => void save(event)}>
+              <fieldset disabled={busy || readOnly}>
+                <legend>模板信息与 Markdown 审计说明</legend>
+                <label>
+                  名称
+                  <input
+                    aria-label="模板名称"
+                    maxLength={120}
+                    value={draft.name}
+                    aria-invalid={!!errors.name}
+                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                  />
+                </label>
+                {errors.name && <p role="alert">{errors.name}</p>}
+                <label>
+                  语言
+                  <select
+                    aria-label="模板语言"
+                    value={draft.language}
+                    onChange={(e) => setDraft({ ...draft, language: e.target.value })}
+                  >
+                    {draft.language !== 'java' && (
+                      <option value={draft.language}>{draft.language}（导入值，需修改）</option>
+                    )}
+                    <option value="java">Java（当前支持）</option>
+                  </select>
+                </label>
+                {errors.language && <p role="alert">{errors.language}</p>}
+                <label>
+                  漏洞分类
+                  <select
+                    aria-label="模板分类"
+                    value={draft.category}
+                    onChange={(e) =>
+                      setDraft({ ...draft, category: e.target.value as TemplateDraft['category'] })
+                    }
+                  >
+                    {templateCategories.map((c) => (
+                      <option key={c} value={c}>
+                        {categories[c]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  简介
+                  <textarea
+                    aria-label="模板简介"
+                    maxLength={1000}
+                    rows={3}
+                    value={draft.description}
+                    aria-invalid={!!errors.description}
+                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                  />
+                </label>
+                {errors.description && <p role="alert">{errors.description}</p>}
+                <label>
+                  Markdown 正文
+                  <textarea
+                    aria-label="模板正文"
+                    rows={18}
+                    value={draft.markdown}
+                    maxLength={16384}
+                    aria-invalid={!!errors.markdown}
+                    onChange={(e) => setDraft({ ...draft, markdown: e.target.value })}
+                  />
+                </label>
+                {errors.markdown && <p role="alert">{errors.markdown}</p>}
+                <p className="muted">
+                  正文 {utf8Bytes(draft.markdown)} / 16384
+                  字节。写明适用范围、输入来源、传播检查、防护约定和限制；无需 JSON。
+                </p>
+                <button type="submit" className="button-primary" data-testid="save-template">
+                  {busy ? '处理中…' : '保存模板'}
+                </button>
+              </fieldset>
+            </form>
+          </section>
+          <section className="card" aria-label="模板正文预览">
+            <h2>正文预览</h2>
+            <p className="muted">
+              支持标题、段落、列表、引用和代码块；原始 HTML 与链接作为文本展示，不加载外部内容。
+            </p>
+            <MarkdownPreview markdown={draft.markdown} />
+          </section>
+        </div>
+      ) : (
+        <section className="card">
+          <h2>已保存模板（{catalog.total}）</h2>
+          <ul className="template-catalog">
+            {catalog.templates.map((item) => (
+              <li key={item.templateId}>
+                <strong>{item.name}</strong>
+                <span className="audit-badge">
+                  {item.origin === 'builtin' ? '内置参考' : '自定义 · 未验证'}
+                </span>
+                <p>
+                  {item.language} · {categories[item.category]} · 版本 {item.revision}
+                </p>
+                <p>{item.description}</p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`${item.origin === 'builtin' ? '查看' : '编辑'}模板 ${item.name}`}
+                  onClick={() => request(editor(item))}
+                >
+                  {item.origin === 'builtin' ? '查看内置模板' : '编辑模板'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }

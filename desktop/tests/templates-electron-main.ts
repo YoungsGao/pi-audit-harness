@@ -155,6 +155,12 @@ void app.whenReady().then(async () => {
     })
     await window.loadFile(join(__dirname, '../renderer/index.html'))
     await click('审计模板', true)
+    await until(() =>
+      js(
+        "Array.from(document.querySelectorAll('button')).some(b => b.textContent === '新建模板' && !b.disabled)"
+      )
+    )
+    await click('新建模板')
     await until(() => js('document.querySelector("[data-testid=save-template]")?.disabled===false'))
     await click('保存模板')
     assert.ok(await js('document.body.textContent.includes("请填写模板名称")'))
@@ -232,6 +238,7 @@ void app.whenReady().then(async () => {
     await capture('templates-editor')
     await click('审计分析', true)
     await until(() => js('document.querySelector("[aria-label=审计项目]")?.options.length>1'))
+    await click('专业工作台')
     await fill('审计项目', projectId, true)
     await until(() =>
       js(
@@ -256,6 +263,12 @@ void app.whenReady().then(async () => {
     )
     await js('document.querySelector(\'[aria-label="选择模板 业务模板 V2"]\').click()')
     await js('document.querySelector(\'[aria-label="选择模板 skill-audit-fixture"]\').click()')
+    await click('对话审计')
+    await click('专业工作台')
+    assert.equal(
+      await js(`document.querySelector('[aria-label="选择模板 业务模板 V2"]').checked`),
+      true
+    )
     await click('预处理并生成调用链')
     await until(() =>
       js(

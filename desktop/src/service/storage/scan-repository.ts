@@ -39,7 +39,8 @@ export class ScanRepository {
     sourceStamp: string,
     rulesVersion: string,
     templateRefs: unknown = [],
-    projectReviewRevision?: unknown
+    projectReviewRevision?: unknown,
+    taskFocus?: unknown
   ): void {
     const now = new Date().toISOString()
     this.db.transaction((tx) => {
@@ -52,7 +53,7 @@ export class ScanRepository {
         now,
         now
       )
-      this.templates.freeze(tx, projectId, runId, templateRefs, projectReviewRevision)
+      this.templates.freeze(tx, projectId, runId, templateRefs, projectReviewRevision, taskFocus)
       tx.run(
         "UPDATE audit_runs SET stage='scanning',scan_state='scanning',scan_started_at=?,started_at=? WHERE id=?",
         now,
@@ -124,9 +125,17 @@ export class ScanRepository {
       projectId,
       runs: this.db
         .all(
-          `SELECT id,source_stamp,rules_version,scan_state AS state,candidate_count,unresolved_calls,scan_truncated AS truncated,warnings_json,
-      COALESCE(error_code,scan_error_code) AS error_code,created_at,status,model_config_id
-      FROM audit_runs WHERE project_id=? ORDER BY created_at DESC,id DESC LIMIT 50`,
+          `SELECT r.id,r.source_stamp,r.rules_version,r.scan_state AS state,r.candidate_count,r.unresolved_calls,r.scan_truncated AS truncated,r.warnings_json,
+      COALESCE(r.error_code,r.scan_error_code) AS error_code,r.created_at,r.status,r.model_config_id,
+      COALESCE(c.total,0) AS path_total,COALESCE(c.dangerous,0) AS path_dangerous,
+      COALESCE(c.pending,0) AS path_pending,COALESCE(c.analyzing,0) AS path_analyzing
+      FROM audit_runs r LEFT JOIN (
+        SELECT run_id,count(*) AS total,sum(verdict='dangerous') AS dangerous,
+        sum(status='pending') AS pending,sum(status='analyzing') AS analyzing
+        FROM call_paths WHERE project_id=? GROUP BY run_id
+      ) c ON c.run_id=r.id
+      WHERE r.project_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT 50`,
+          projectId,
           projectId
         )
         .map((row) => ({
@@ -145,7 +154,13 @@ export class ScanRepository {
             row.error_code === null || row.error_code === undefined ? null : String(row.error_code),
           createdAt: String(row.created_at),
           analysisStatus: String(row.status),
-          modelConfigId: row.model_config_id === null ? null : String(row.model_config_id)
+          modelConfigId: row.model_config_id === null ? null : String(row.model_config_id),
+          paths: {
+            total: Number(row.path_total),
+            dangerous: Number(row.path_dangerous),
+            pending: Number(row.path_pending),
+            analyzing: Number(row.path_analyzing)
+          }
         }))
     }
   }

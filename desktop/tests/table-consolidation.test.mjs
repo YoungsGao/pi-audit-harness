@@ -254,7 +254,7 @@ test('v14 → v15 retains source bytes, frozen inputs, every manual point, human
     history = db.all('SELECT * FROM schema_migrations ORDER BY version')
   const frames = db.all('SELECT * FROM stream_events ORDER BY id')
   migrate(db)
-  assert.equal(db.get('PRAGMA user_version').user_version, 15)
+  assert.equal(db.get('PRAGMA user_version').user_version, 16)
   assert.equal(db.all("SELECT name FROM sqlite_schema WHERE type='table'").length, 21)
   assert.deepEqual(
     db.all('SELECT * FROM schema_migrations WHERE version<=14 ORDER BY version'),
@@ -334,7 +334,7 @@ test('failed consolidation rolls back data, dropped tables and version as one tr
   assert.equal(db.get('SELECT note FROM manual_risk_points ORDER BY point_id').note, 'note1')
   assert.equal(db.get("SELECT name FROM sqlite_schema WHERE name='audit_events'"), undefined)
   migrate(db)
-  assert.equal(db.get('PRAGMA user_version').user_version, 15)
+  assert.equal(db.get('PRAGMA user_version').user_version, 16)
 })
 test('legacy attempt without a session and unmatched SSE data are retained without fabricated task events', (t) => {
   const { db } = legacy(t)

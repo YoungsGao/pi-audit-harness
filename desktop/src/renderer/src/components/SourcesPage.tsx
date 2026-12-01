@@ -1,255 +1,210 @@
-import { useRef, useState } from 'react'
-import { analysisErrorHelp } from '../../../shared/analysis-view'
-import type {
-  SourceCatalog,
-  SourceTools,
-  SourceOpened,
-  DuplicateChoice
-} from '../../../shared/source-contracts'
-import type { ApiResult } from '../../../shared/service-protocol'
-function unwrap<T>(result: ApiResult<T>): T {
-  if (!result.ok)
-    throw new Error(`${result.error.code}：${result.error.message}（请求 ${result.requestId}）`)
-  return result.data
+import { useState } from 'react'
+import type { ServiceStatus } from '../../../shared/desktop-api'
+import type { SourceCatalog, SourceOpened } from '../../../shared/source-contracts'
+import { SourceImportDialog } from './SourceImportDialog'
+import type { ImportKind } from './SourceImportDialog'
+import { FolderIcon } from './ProjectTree'
+
+type Props = {
+  serviceStatus?: ServiceStatus['status']
+  catalog: SourceCatalog | null
+  refreshing: boolean
+  catalogError: string
+  importKind: ImportKind | null
+  onImport: (kind: ImportKind) => void
+  onClose: () => void
+  onAudit: (projectId: string) => void
+  onRefresh: () => void
 }
-export function SourcesPage(): React.JSX.Element {
-  const locked = useRef(false)
-  const [tools, setTools] = useState<SourceTools | null>(null),
-    [catalog, setCatalog] = useState<SourceCatalog | null>(null)
-  const [name, setName] = useState(''),
-    [path, setPath] = useState(''),
-    [url, setUrl] = useState(''),
-    [choice, setChoice] = useState<DuplicateChoice>('reject')
-  const [busy, setBusy] = useState(false),
-    [failed, setFailed] = useState(false),
-    [message, setMessage] = useState(
-      '请检测工具、点击刷新读取已有项目，或导入 Java 源码；不会执行项目代码或调用模型。'
-    ),
-    [opened, setOpened] = useState<SourceOpened | null>(null)
-  async function run(work: () => Promise<string>): Promise<void> {
-    if (locked.current) return
-    locked.current = true
-    setBusy(true)
-    setFailed(false)
-    setMessage('源码操作进行中…')
+
+export function SourcesPage({
+  serviceStatus,
+  catalog,
+  refreshing,
+  catalogError,
+  importKind,
+  onImport,
+  onClose,
+  onAudit,
+  onRefresh
+}: Props): React.JSX.Element {
+  const [query, setQuery] = useState('')
+  const [checking, setChecking] = useState('')
+  const [opened, setOpened] = useState<SourceOpened | null>(null)
+  const [error, setError] = useState('')
+  const ready = serviceStatus === 'ready'
+  const needle = query.trim().toLowerCase()
+  const projects =
+    catalog?.projects.filter((p) => p.projectName.toLowerCase().includes(needle)) ?? []
+
+  async function verifyProject(id: string): Promise<void> {
+    setChecking(id)
+    setError('')
+    setOpened(null)
     try {
-      setMessage(await work())
-    } catch (error) {
-      setFailed(true)
-      const reason = error instanceof Error ? error.message : '本地服务通信失败'
-      setMessage(
-        '本次操作未完成：' +
-          reason +
-          '。' +
-          analysisErrorHelp(reason) +
-          '（导入失败时尚无 runId/chainId；projectId 以成功登记记录为准。）'
-      )
+      const result = await window.audit.openSourceProject(id)
+      if (!result.ok) throw new Error(result.error.message)
+      setOpened(result.data)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '无法读取项目目录。')
     } finally {
-      setBusy(false)
-      locked.current = false
+      setChecking('')
     }
   }
-  async function refresh(): Promise<void> {
-    setCatalog(unwrap(await window.audit.listSources()))
-  }
-  async function refreshAfterSave(): Promise<string> {
-    try {
-      await refresh()
-      return ''
-    } catch {
-      return '；登记已提交，但列表刷新失败，请手动刷新项目列表。'
-    }
-  }
+
   return (
-    <section className="card sources-page" aria-label="源码导入">
-      <h2>源码导入与项目登记</h2>
-      <p className="hint" data-testid="security-boundary">
-        仅静态读取固定 Java 快照，不编译或启动目标项目。仓库说明、注释和导入的 Skill
-        仅作为审计材料，不能授权执行脚本。这些是应用访问限制，不是操作系统沙箱。
-      </p>
-      <p role={failed ? 'alert' : 'status'} data-testid="source-status">
-        {message}
-      </p>
-      <button
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            setTools(unwrap(await window.audit.getSourceTools()))
-            return '工具检测完成'
-          })
-        }
-      >
-        重新检测 Git 与 rg
-      </button>
-      {tools && (
-        <div className="source-tools" role="group" aria-label="工具状态">
-          <p>
-            Git：{tools.git.state} {tools.git.version}
-          </p>
-          <p>
-            rg：{tools.rg.state} {tools.rg.version}
-          </p>
-          {tools.git.state !== 'available' && (
-            <p>
-              未检测到可用 Git。请自行访问 https://git-scm.com/download/win
-              安装后重启应用再检测；仍可导入本地目录。
-            </p>
-          )}
-          {tools.rg.state !== 'available' && (
-            <p>rg 尚不可用，源码登记与固定快照查询仍可进行；已登记目录的文本搜索需要修复 rg。</p>
-          )}
+    <div className="sources-page">
+      <section className="source-welcome" aria-labelledby="source-title">
+        <div className="welcome-copy">
+          <h2 id="source-title">导入源码项目</h2>
+          <p>从本地文件夹或公开 GitHub 仓库添加 Java 源码。</p>
+          <div className="import-actions">
+            <button type="button" disabled={!ready} onClick={() => onImport('local')}>
+              <FolderIcon open={false} />
+              本地文件夹
+            </button>
+            <button type="button" disabled={!ready} onClick={() => onImport('git')}>
+              GitHub 仓库
+            </button>
+          </div>
         </div>
-      )}
-      <fieldset disabled={busy}>
-        <legend>导入参数</legend>
-        <div className="form-grid">
-          <label>
-            源码项目名称
-            <input
-              aria-label="源码项目名称"
-              placeholder="为这份源码起一个名称"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <label>
-            重复来源处理
-            <select
-              aria-label="重复来源处理"
-              value={choice}
-              onChange={(e) => setChoice(e.target.value as DuplicateChoice)}
-            >
-              <option value="reject">先提示冲突</option>
-              <option value="open">打开已有记录（不重新下载）</option>
-              <option value="new">创建独立记录/下载独立副本</option>
-            </select>
-          </label>
+        <div className="source-art" aria-hidden="true">
+          <div className="source-sheet rear" />
+          <div className="source-sheet middle" />
+          <div className="source-sheet front">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
         </div>
-        <div className="source-import-options">
-          <section className="source-option" aria-label="从本地目录导入">
-            <h3>本地源码</h3>
-            <p>选择电脑上的 Java 项目目录。</p>
-            <label>
-              本地源码目录
+      </section>
+      <section className="card project-library" aria-labelledby="library-title">
+        <div className="library-heading">
+          <h2 id="library-title">项目库 {catalog && <span>{catalog.total}</span>}</h2>
+          <div className="library-tools">
+            {!!catalog?.projects.length && (
               <input
-                aria-label="本地源码目录"
-                value={path}
-                onChange={(e) => setPath(e.target.value)}
+                type="search"
+                aria-label="搜索项目库"
+                placeholder="搜索项目名称"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
               />
-            </label>
+            )}
             <button
-              onClick={() =>
-                void run(async () => {
-                  const selected = await window.audit.chooseSourceDirectory()
-                  if (selected) setPath(selected)
-                  return selected ? '已选择目录，点击导入后才登记' : '已取消目录选择'
-                })
-              }
+              type="button"
+              aria-label="刷新源码项目列表"
+              title="刷新项目库"
+              disabled={!ready || refreshing}
+              onClick={onRefresh}
             >
-              选择源码文件夹
+              {refreshing ? '读取中…' : '刷新'}
             </button>
-            <button
-              className="button-primary"
-              onClick={() =>
-                void run(async () => {
-                  const saved = unwrap(
-                    await window.audit.importLocalSource({
-                      projectName: name,
-                      path,
-                      duplicate: choice
-                    })
-                  )
-                  return '源码登记成功：' + saved.projectId + (await refreshAfterSave())
-                })
-              }
-            >
-              导入本地源码
-            </button>
-          </section>
-          <section className="source-option" aria-label="从公开仓库导入">
-            <h3>公开 GitHub 仓库</h3>
-            <p>下载独立副本后登记，需要本机可用的 Git。</p>
-            <label>
-              公开 GitHub URL
-              <input
-                aria-label="公开 GitHub URL"
-                placeholder="https://github.com/owner/repository"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-              />
-            </label>
-            <button
-              className="button-primary"
-              disabled={tools?.git.state !== 'available'}
-              onClick={() =>
-                void run(async () => {
-                  const saved = unwrap(
-                    await window.audit.importGithubSource({
-                      projectName: name,
-                      gitUrl: url,
-                      duplicate: choice
-                    })
-                  )
-                  return '仓库下载并登记成功：' + saved.projectId + (await refreshAfterSave())
-                })
-              }
-            >
-              下载公开 GitHub 仓库
-            </button>
-          </section>
+          </div>
         </div>
-      </fieldset>
-      <p>
-        首批校验 Java
-        源文件。版本指纹只覆盖本次读取范围，不是不可变源码快照。未运行构建、子模块、Git LFS
-        下载或风险扫描。
-      </p>
-      <button
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            await refresh()
-            return '源码项目列表已刷新'
-          })
-        }
-      >
-        刷新源码项目列表
-      </button>
-      <p>已登记源码项目：{catalog?.total ?? '未读取'}；列表最多显示最近 100 条。</p>
-      <ul>
-        {catalog?.projects.map((p) => (
-          <li key={p.projectId}>
-            <strong>{p.projectName}</strong> / {p.sourceType} / {p.projectId}
-            <p>{p.path}</p>
-            <p>
-              commit：{p.commit ?? '不适用'} / dirty：
-              {p.dirty === null ? '不适用' : String(p.dirty)} / Java 文件：{p.fileCount}
-            </p>
-            <p>登记指纹：{p.sourceStamp}</p>
-            <button
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const result = unwrap(await window.audit.openSourceProject(p.projectId))
-                  setOpened(result)
-                  return result.changed
-                    ? '已打开；源码相对登记时有变化，后续分析需重新确认版本'
-                    : '已打开；当前 Java 指纹与登记时一致'
-                })
-              }
-            >
-              打开源码项目 {p.projectId}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {opened && (
-        <aside aria-label="已打开源码项目">
-          <p>当前打开：{opened.project.projectName}</p>
-          <p>当前指纹：{opened.currentStamp}</p>
-          <p>变更：{String(opened.changed)}</p>
-        </aside>
+        {catalogError && <p role="alert">{catalogError}。可点击刷新重试。</p>}
+        {!ready && (
+          <p role="status">
+            {serviceStatus === 'failed' || serviceStatus === 'stopped'
+              ? '本地服务不可用，请查看客户端与存储状态。'
+              : '正在连接本地服务…'}
+          </p>
+        )}
+        {ready && !catalog && !catalogError && <p role="status">正在读取项目库…</p>}
+        {catalog && projects.length === 0 && (
+          <div className="library-empty">
+            <span className="folder-tile">
+              <FolderIcon open={true} />
+            </span>
+            <div>
+              <strong>{catalog.projects.length ? '没有匹配的项目' : '还没有源码项目'}</strong>
+              <p>
+                {catalog.projects.length
+                  ? '试试其他项目名称，或清除搜索查看全部。'
+                  : '导入第一份源码后，可以在这里打开项目并继续审查。'}
+              </p>
+            </div>
+            {needle && (
+              <button type="button" onClick={() => setQuery('')}>
+                清除搜索
+              </button>
+            )}
+          </div>
+        )}
+        <ul className="source-project-list">
+          {projects.map((p) => (
+            <li key={p.projectId} className="source-project">
+              <div className="project-row">
+                <span className="folder-tile" aria-hidden="true">
+                  <FolderIcon open={false} />
+                </span>
+                <div className="project-identity">
+                  <strong>{p.projectName}</strong>
+                  <p>
+                    {p.sourceType === 'git' ? 'GitHub' : '本地目录'} · {p.fileCount} 个 Java 文件 ·{' '}
+                    {new Date(p.registeredAt).toLocaleDateString('zh-CN')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="open-project"
+                  disabled={!ready}
+                  onClick={() => onAudit(p.projectId)}
+                >
+                  打开审计
+                </button>
+              </div>
+              <details>
+                <summary>技术信息</summary>
+                <dl className="project-facts">
+                  <dt>源码目录</dt>
+                  <dd>{p.path}</dd>
+                  <dt>项目编号</dt>
+                  <dd>{p.projectId}</dd>
+                  {p.commit && (
+                    <>
+                      <dt>提交版本</dt>
+                      <dd>
+                        {p.commit}
+                        {p.dirty && '（含未提交修改）'}
+                      </dd>
+                    </>
+                  )}
+                  <dt>登记指纹</dt>
+                  <dd>{p.sourceStamp}</dd>
+                </dl>
+                <button
+                  type="button"
+                  disabled={!ready || !!checking}
+                  onClick={() => void verifyProject(p.projectId)}
+                >
+                  {checking === p.projectId ? '正在检查…' : '检查源码变更'}
+                </button>
+                {opened?.project.projectId === p.projectId && (
+                  <aside aria-label="已打开源码项目" role="status">
+                    <p>{opened.changed ? '源码相对登记版本有变化。' : '源码与登记版本一致。'}</p>
+                    <p>当前指纹 · {opened.currentStamp}</p>
+                  </aside>
+                )}
+              </details>
+            </li>
+          ))}
+        </ul>
+        {error && <p role="alert">{error}</p>}
+        {catalog && catalog.total > catalog.projects.length && (
+          <p className="muted">当前可搜索最近登记的 {catalog.projects.length} 个项目。</p>
+        )}
+      </section>
+      {importKind && (
+        <SourceImportDialog
+          key={importKind}
+          kind={importKind}
+          onClose={onClose}
+          onImported={onAudit}
+        />
       )}
-    </section>
+    </div>
   )
 }

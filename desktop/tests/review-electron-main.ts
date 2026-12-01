@@ -230,11 +230,11 @@ void app.whenReady().then(async () => {
     await until(() => js('!!document.querySelector(".model-config-layout")'))
     assert.equal(
       await js('getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()'),
-      '#475ecb'
+      '#5147aa'
     )
     assert.equal(
       await js('getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()'),
-      '#eff2f7'
+      '#fcfcfd'
     )
     assert.equal(await js('document.querySelector(".brand").textContent'), 'pi-audit-harness')
     const layout = await js<{ left: number; right: number; editor: number; width: number }>(
@@ -247,19 +247,37 @@ void app.whenReady().then(async () => {
       '42px'
     )
     await capture('models-wide')
-    const primary = await js<{ x: number; y: number }>(
-      '(()=>{const r=document.querySelector(".model-editor-pane .button-primary").getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()'
-    )
-    window.webContents.sendInputEvent({ type: 'mouseMove', ...primary })
-    await until(() =>
-      js('document.querySelector(".model-editor-pane .button-primary").matches(":hover")')
-    )
-    assert.equal(
-      await js(
-        'getComputedStyle(document.querySelector(".model-editor-pane .button-primary")).color'
-      ),
-      'rgb(255, 255, 255)'
-    )
+    const selector = '.model-editor-pane .button-primary'
+    const debuggerClient = window.webContents.debugger
+    // Exercise Chromium's hover styles without relying on desktop focus or pointer position.
+    debuggerClient.attach('1.3')
+    try {
+      await debuggerClient.sendCommand('DOM.enable')
+      await debuggerClient.sendCommand('CSS.enable')
+      const { root } = await debuggerClient.sendCommand('DOM.getDocument')
+      const { nodeId } = await debuggerClient.sendCommand('DOM.querySelector', {
+        nodeId: root.nodeId,
+        selector
+      })
+      assert.ok(nodeId, 'model save button')
+      await debuggerClient.sendCommand('CSS.forcePseudoState', {
+        nodeId,
+        forcedPseudoClasses: ['hover']
+      })
+      await until(
+        () =>
+          js(
+            `getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor === 'rgb(64, 54, 140)'`
+          ),
+        'model save button hover style'
+      )
+      assert.equal(
+        await js(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).color`),
+        'rgb(255, 255, 255)'
+      )
+    } finally {
+      debuggerClient.detach()
+    }
     for (const width of [920, 480]) {
       window.setSize(width, 900)
       await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
@@ -271,15 +289,14 @@ void app.whenReady().then(async () => {
     }
     window.setSize(1450, 1100)
     await click('项目管理', true)
-    await click('重新检测 Git 与 rg')
-    await until(() => js('!!document.querySelector(".source-tools")'))
-    assert.equal(
-      await js('getComputedStyle(document.querySelector(".source-tools")).display'),
-      'grid'
-    )
-    await capture('source-tools', '.source-tools')
+    await click('GitHub 仓库')
+    await until(() => js('!!document.querySelector("dialog:modal")'))
+    await js('document.querySelector("dialog details").open=true')
+    await until(() => js('document.querySelector("dialog details")?.textContent.includes("Git ·")'))
+    await capture('source-tools', 'dialog details')
+    await click('取消')
     await js(
-      `localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ ...scope, pathId, tab: 'path' })}))`
+      `localStorage.setItem('audit.view.v1','workbench');localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ ...scope, pathId, tab: 'path' })}))`
     )
     await click('审计分析', true)
     await until(
@@ -293,9 +310,23 @@ void app.whenReady().then(async () => {
     assert.equal(await js('document.querySelectorAll("[data-testid=path-relation]").length'), 3)
     assert.equal(await js('document.querySelectorAll("[data-testid=path-branch]").length'), 1)
     await js('document.querySelector("[data-testid=path-node]").focus()')
-    window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Down' })
-    window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Down' })
-    assert.equal(await js('document.activeElement.getAttribute("data-testid")'), 'path-relation')
+    debuggerClient.attach('1.3')
+    try {
+      for (const type of ['keyDown', 'keyUp']) {
+        await debuggerClient.sendCommand('Input.dispatchKeyEvent', {
+          type,
+          key: 'ArrowDown',
+          code: 'ArrowDown',
+          windowsVirtualKeyCode: 40
+        })
+      }
+      await until(
+        () => js('document.activeElement.getAttribute("data-testid")==="path-relation"'),
+        'path graph arrow navigation'
+      )
+    } finally {
+      debuggerClient.detach()
+    }
     await js('document.activeElement.click()')
     await until(() =>
       js('document.querySelector("[data-testid=path-inspector]").textContent.includes("参数映射")')
@@ -368,13 +399,13 @@ void app.whenReady().then(async () => {
     await click('审计报告', true)
     await until(() =>
       js(
-        '!!document.querySelector("[data-testid=report-preview]").textContent.includes("任务共 2")'
+        '!!document.querySelector("[data-testid=report-preview]")?.textContent.includes("任务共 2")'
       )
     )
     await fill('导出人工状态', 'false_positive')
     await until(() =>
       js(
-        'document.querySelector("[data-testid=report-preview]").textContent.includes("当前范围 1 / 任务共 2")'
+        'document.querySelector("[data-testid=report-preview]")?.textContent.includes("当前范围 1 / 任务共 2")'
       )
     )
     await js('document.querySelector("[data-testid=export-json]").click()')
@@ -470,14 +501,14 @@ void app.whenReady().then(async () => {
           copied: copied.length,
           opened: opened.length,
           modelRequests: requests,
-          theme: { accent: '#475ecb', canvas: '#eff2f7' }
+          theme: { accent: '#5147aa', canvas: '#fcfcfd' }
         },
         null,
         2
       )
     )
     console.info(
-      'PASS UI-02/UI-04/REP-01/REP-03: graph node/edge/defense/source, native keyboard, scoped branch, separate review, preview/filter, JSON/HTML, cancel/copy/open, responsive theme, different-PID persistence.'
+      'PASS UI-02/UI-04/REP-01/REP-03: graph node/edge/defense/source, keyboard navigation, scoped branch, separate review, preview/filter, JSON/HTML, cancel/copy/open, responsive theme, different-PID persistence.'
     )
     console.info('REVIEW_ARTIFACTS=', root)
     await service.stop()
@@ -487,7 +518,19 @@ void app.whenReady().then(async () => {
     app.exit(0)
   } catch (error) {
     console.error(error)
-    if (window) await capture('failure').catch(() => {})
+    if (window) {
+      await capture('failure').catch(() => {})
+      try {
+        console.error(
+          'REVIEW_STATE=',
+          await js(
+            `JSON.stringify({h1: document.querySelector('h1')?.textContent, view: document.querySelector('.audit-view-switch button[aria-pressed="true"]')?.textContent, hasPage: !!document.querySelector('.audit-page'), hasManual: !!document.querySelector('[aria-label="人工复核备注"]'), hasGraph: !!document.querySelector('[data-testid=graph-source]'), hasPath: !!document.querySelector('[data-testid=path-node]'), navLen: document.querySelectorAll('nav button').length, sel: document.querySelector('select[aria-label="审计项目"]')?.value, runSel: document.querySelector('select[aria-label="审计任务"]')?.value, body: document.body.textContent.slice(0,200)})`
+          )
+        )
+      } catch {
+        /* ignore */
+      }
+    }
     await service.stop().catch(() => {})
     await cleanup().catch(() => {})
     await model?.close().catch(() => {})

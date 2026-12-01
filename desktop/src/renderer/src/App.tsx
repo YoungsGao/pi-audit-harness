@@ -1,11 +1,16 @@
+import appIcon from './assets/app-icon.svg'
 import { SourcesPage } from './components/SourcesPage'
 import { AuditPage } from './components/AuditPage'
+import type { AuditEntry } from './components/AuditPage'
+import type { SourceCatalog } from '../../shared/source-contracts'
+import type { ImportKind } from './components/SourceImportDialog'
+import { ProjectTree } from './components/ProjectTree'
 import { ReportsPage } from './components/ReportsPage'
 import { ModelsPage } from './components/ModelsPage'
 import { TemplatesPage } from './components/TemplatesPage'
 import { McpPage } from './components/McpPage'
 import { EvaluationsPage } from './components/EvaluationsPage'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MetadataCard } from './components/MetadataCard'
 import { StorageCard } from './components/StorageCard'
 import type { AppInfo, ServiceStatus } from '../../shared/desktop-api'
@@ -14,17 +19,17 @@ const pages = [
   {
     id: 'models',
     title: '模型配置',
-    description: '手动保存、编辑并选择模型配置；密钥交给系统凭据管理器。'
+    description: '添加要使用的大模型服务并选择默认模型；密钥保存在系统凭据管理器中。'
   },
   {
     id: 'projects',
     title: '项目管理',
-    description: '检测工具、导入本地 Java 源码或公开 GitHub 仓库并登记项目。'
+    description: '管理源码项目，继续已有的审查。'
   },
   {
     id: 'analysis',
     title: '审计分析',
-    description: '预处理源码，查看数据库中的调用链、分析状态和路径证据。'
+    description: '选择一条可能有风险的调用路径发送给模型，实时查看每一轮推理与取证过程。'
   },
   {
     id: 'templates',
@@ -34,21 +39,26 @@ const pages = [
   {
     id: 'reports',
     title: '审计报告',
-    description: '筛选已保存结果，保留独立人工结论，生成 HTML 或导出 JSON。'
+    description: '汇总已保存的审查结果，补充人工结论，生成 HTML 或导出 JSON。'
   },
   {
     id: 'mcp',
     title: '扩展服务',
-    description: '管理本地 Python MCP、导入扩展配置、测试连接并选择工具。'
+    description: '接入额外的分析工具（MCP），为模型补充证据来源；可导入配置并测试连接。'
   },
   {
     id: 'evaluations',
     title: '对照评测',
-    description: '在固定样例、模型与预算下比较工具能力，区分工程回归和真实模型质量。'
+    description: '用固定样例、模型与预算对比不同工具组合的审计效果。'
   }
 ] as const
 
 type PageId = (typeof pages)[number]['id']
+
+const navigation: { label: string; items: PageId[] }[] = [
+  { label: '工作空间', items: ['projects', 'analysis', 'reports'] },
+  { label: '工具与设置', items: ['templates', 'models', 'mcp', 'evaluations'] }
+]
 
 function PageIcon({ page }: { page: PageId }): React.JSX.Element {
   const paths: Record<PageId, React.JSX.Element> = {
@@ -107,9 +117,49 @@ function describeApp(info: AppInfo): string {
 
 function App(): React.JSX.Element {
   const [pageId, setPageId] = useState<PageId>('projects')
+  // Each entry remounts the audit page so a picked task replaces the remembered one.
+  const [auditEntry, setAuditEntry] = useState<AuditEntry & { nonce: number }>({
+    projectId: '',
+    nonce: 0
+  })
+  const [active, setActive] = useState({ projectId: '', runId: '' })
+  const [treeRevision, setTreeRevision] = useState(0)
   const [checking, setChecking] = useState(false)
   const [bridgeMessage, setBridgeMessage] = useState('正在读取客户端信息…')
   const [service, setService] = useState<ServiceStatus | null>(null)
+  const [catalog, setCatalog] = useState<SourceCatalog | null>(null)
+  const [catalogRevision, setCatalogRevision] = useState(-1)
+  const [catalogError, setCatalogError] = useState('')
+  const [importKind, setImportKind] = useState<ImportKind | null>(null)
+  const diagnostics = useRef<HTMLDetailsElement>(null)
+  const ready = service?.status === 'ready'
+  useEffect(() => {
+    if (!ready) return
+    let current = true
+    void window.audit
+      .listSources()
+      .then((result) => {
+        if (!current) return
+        if (!result.ok) throw new Error(result.error.message)
+        setCatalog(result.data)
+        setCatalogError('')
+      })
+      .catch((error: unknown) => {
+        if (current) setCatalogError(error instanceof Error ? error.message : '读取项目失败')
+      })
+      .finally(() => {
+        if (current) setCatalogRevision(treeRevision)
+      })
+    return () => {
+      current = false
+    }
+  }, [ready, treeRevision])
+
+  function showImport(kind: ImportKind): void {
+    setPageId('projects')
+    setImportKind(kind)
+  }
+
   const statusEvents = useRef(0)
   const workspace = useRef<HTMLElement>(null)
   const page = pages.find((item) => item.id === pageId)!
@@ -125,7 +175,7 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     workspace.current?.scrollTo({ top: 0 })
-  }, [pageId])
+  }, [pageId, auditEntry.nonce])
 
   useEffect(() => {
     let active = true
@@ -178,6 +228,15 @@ function App(): React.JSX.Element {
       setChecking(false)
     }
   }
+  function openAudit(entry: AuditEntry): void {
+    setImportKind(null)
+    setAuditEntry((previous) => ({ ...entry, nonce: previous.nonce + 1 }))
+    setPageId('analysis')
+  }
+  const onAuditSelection = useCallback((projectId: string, runId: string) => {
+    if (projectId) setActive({ projectId, runId })
+  }, [])
+  const refreshProjectTree = useCallback(() => setTreeRevision((n) => n + 1), [])
 
   return (
     <div className="app-shell">
@@ -186,41 +245,86 @@ function App(): React.JSX.Element {
       </a>
       <aside className="sidebar">
         <div className="brand-lockup">
-          <svg className="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-            <path d="M12 11h16M12 11l8 18 8-18" stroke="currentColor" strokeWidth="1.5" />
-            <circle cx="12" cy="11" r="4" />
-            <circle cx="28" cy="11" r="4" />
-            <circle cx="20" cy="29" r="4" />
-          </svg>
+          <img className="brand-mark" src={appIcon} width="36" height="36" alt="" />
           <div className="brand-copy">
             <div className="brand">pi-audit-harness</div>
             <p>源码审计工作台</p>
           </div>
         </div>
+        <button
+          type="button"
+          className="sidebar-new"
+          aria-label="新建审计"
+          onClick={() => openAudit({ projectId: active.projectId, startNew: true })}
+        >
+          <svg className="nav-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M12 5v14M5 12h14"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className="nav-label">新建审计</span>
+        </button>
         <nav aria-label="主导航">
-          {pages.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              title={item.title}
-              aria-current={pageId === item.id ? 'page' : undefined}
-              onClick={() => setPageId(item.id)}
-            >
-              <PageIcon page={item.id} />
-              <span className="nav-label">{item.title}</span>
-            </button>
+          {navigation.map((group) => (
+            <div className="nav-group" role="group" aria-label={group.label} key={group.label}>
+              <p className="nav-group-label" aria-hidden="true">
+                {group.label}
+              </p>
+              {group.items.map((id) => {
+                const item = pages.find((candidate) => candidate.id === id)!
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    title={item.title}
+                    aria-current={pageId === id ? 'page' : undefined}
+                    onClick={() => {
+                      if (pageId !== id && id === 'analysis') openAudit({ projectId: '' })
+                      else setPageId(id)
+                    }}
+                  >
+                    <PageIcon page={id} />
+                    <span className="nav-label">{item.title}</span>
+                  </button>
+                )
+              })}
+            </div>
           ))}
         </nav>
+        <ProjectTree
+          catalog={catalog}
+          error={catalogError}
+          serviceReady={service?.status === 'ready'}
+          activeProjectId={pageId === 'analysis' ? active.projectId : ''}
+          activeRunId={pageId === 'analysis' ? active.runId : ''}
+          revision={treeRevision}
+          onOpenRun={(projectId, runId) => {
+            if (pageId === 'analysis' && active.runId === runId) return
+            openAudit({ projectId, runId })
+          }}
+          onNewAudit={(projectId) => openAudit({ projectId, startNew: true })}
+          onImport={() => showImport('local')}
+        />
         <div className="sidebar-footer">
-          <div className="sidebar-status" title={serviceLabel}>
+          <button
+            type="button"
+            className="sidebar-status"
+            title={serviceLabel}
+            aria-label={serviceLabel + '，查看运行状态'}
+            onClick={() => {
+              if (diagnostics.current) {
+                diagnostics.current.open = true
+                diagnostics.current.querySelector('summary')?.focus()
+                diagnostics.current.scrollIntoView({ block: 'start' })
+              }
+            }}
+          >
             <span className="status-dot" data-state={service?.status ?? 'loading'} />
             <span>{serviceLabel}</span>
-          </div>
-          <p className="phase">
-            本地源码审计
-            <br />
-            调用链与证据
-          </p>
+          </button>
         </div>
       </aside>
       <main id="workspace-main" className="workspace-main" ref={workspace} tabIndex={-1}>
@@ -230,10 +334,6 @@ function App(): React.JSX.Element {
               <h1>{page.title}</h1>
               <p>{page.description}</p>
             </div>
-            <span className="workspace-location">
-              <span className="status-dot" data-state={service?.status ?? 'loading'} />
-              {serviceLabel}
-            </span>
           </header>
           {pageId === 'evaluations' ? (
             <EvaluationsPage />
@@ -243,17 +343,42 @@ function App(): React.JSX.Element {
             <ModelsPage />
           ) : pageId === 'projects' ? (
             <>
-              <SourcesPage />
-              <MetadataCard />
+              <SourcesPage
+                serviceStatus={service?.status}
+                catalog={catalog}
+                refreshing={ready && catalogRevision !== treeRevision}
+                catalogError={catalogError}
+                importKind={importKind}
+                onImport={showImport}
+                onClose={() => setImportKind(null)}
+                onRefresh={refreshProjectTree}
+                onAudit={(id) => {
+                  refreshProjectTree()
+                  openAudit({ projectId: id })
+                }}
+              />
+              <details className="project-metadata">
+                <summary>项目元数据管理</summary>
+                <MetadataCard />
+              </details>
             </>
           ) : pageId === 'templates' ? (
             <TemplatesPage />
           ) : pageId === 'analysis' ? (
-            <AuditPage />
+            <AuditPage
+              key={auditEntry.nonce}
+              entryProject={auditEntry.projectId}
+              entryRun={auditEntry.runId}
+              startNew={auditEntry.startNew}
+              onProjects={() => showImport('local')}
+              onSelectionChange={onAuditSelection}
+              onRunsChanged={refreshProjectTree}
+            />
           ) : (
-            <ReportsPage />
+            <ReportsPage onProjects={() => setPageId('projects')} />
           )}
-          <div className="workspace-diagnostics">
+          <details ref={diagnostics} className="workspace-diagnostics">
+            <summary>客户端与存储状态</summary>
             <StorageCard />
             <section className="card runtime-card" aria-label="运行状态">
               <h2>运行状态</h2>
@@ -277,7 +402,7 @@ function App(): React.JSX.Element {
                 {checking ? '检查中…' : '检查客户端与服务'}
               </button>
             </section>
-          </div>
+          </details>
         </div>
       </main>
     </div>

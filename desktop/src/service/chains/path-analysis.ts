@@ -178,6 +178,96 @@ export class PathAnalysisService {
     this.query = query
     this.reviewer = reviewer
   }
+  async applyScope(
+    projectId: string,
+    runId: string,
+    pathId: string,
+    modelId: string,
+    key: string,
+    fileIndexes: unknown,
+    previousKey: string
+  ): Promise<import('../../shared/input-enhancements').DisclosureScope> {
+    const grants = this.repo.scans.disclosure
+    const scope = { projectId, runId }
+    const check = (): void => {
+      if (
+        grants.preview(projectId, runId, modelId).scopeKey !== previousKey ||
+        grants.preview(projectId, runId, modelId, fileIndexes).scopeKey !== key
+      )
+        throw new ApiError(
+          'DISCLOSURE_SCOPE_CHANGED',
+          '模型或文件范围已变化，请重新查看发送卡',
+          409
+        )
+    }
+    check()
+    const path = this.repo.detail({ ...scope, pathId }) as unknown as PathDetail
+    const run = this.repo.scans.state(projectId, runId)
+    if (run.modelConfigId && run.modelConfigId !== modelId)
+      throw new ApiError('ANALYSIS_MODEL_CONFLICT', '此任务已绑定另一模型', 409)
+    if (this.active) {
+      if (
+        this.activeScope?.projectId !== projectId ||
+        this.activeScope.runId !== runId ||
+        path.status !== 'analyzing' ||
+        key === previousKey
+      )
+        throw new ApiError('ANALYSIS_BUSY', '当前有其他分析在运行', 409)
+      this.stop(projectId, runId)
+      await this.waitForIdle()
+      check()
+    }
+    return grants.confirm(projectId, runId, modelId, key, fileIndexes)
+  }
+
+  async startWithScope(
+    projectId: string,
+    runId: string,
+    pathId: string,
+    modelId: string,
+    key: string,
+    fileIndexes: unknown,
+    previousKey: string
+  ): Promise<AnalysisAccepted> {
+    const scope = { projectId, runId }
+    await this.applyScope(projectId, runId, pathId, modelId, key, fileIndexes, previousKey)
+    const approved = this.repo.scans.disclosure.require(projectId, runId, modelId)
+    if (approved.scopeKey !== key)
+      throw new ApiError('DISCLOSURE_SCOPE_CHANGED', '范围已变化，请重新确认', 409)
+    const current = this.repo.detail({ ...scope, pathId }) as unknown as PathDetail
+    this.checkPathFiles(current, approved)
+    // A new explicit attempt uses the same run and path, with a clean model context.
+    const control = this.repo.scans.recovery.control(scope).state
+    if (['stopped', 'interrupted'].includes(control))
+      this.repo.scans.recovery.setState(scope, 'idle')
+    try {
+      return this.start(projectId, runId, pathId, modelId)
+    } catch (error) {
+      if (['stopped', 'interrupted'].includes(control))
+        this.repo.scans.recovery.setState(scope, control)
+      throw error
+    }
+  }
+
+  private checkPathFiles(
+    path: PathDetail,
+    grant: import('../../shared/input-enhancements').DisclosureScope
+  ): Set<string> | undefined {
+    if (!grant.fileIndexes) return undefined
+    const manifest = this.query.snapshots.info(path.projectId, path.runId).files
+    const allowed = new Set(grant.fileIndexes.map((i) => manifest[i].filePath))
+    const missing = [
+      ...new Set(path.steps.map((s) => s.edge.filePath).filter((f) => !allowed.has(f)))
+    ]
+    if (missing.length)
+      throw new ApiError(
+        'DISCLOSURE_PATH_FILES_REQUIRED',
+        '已保存所选范围。审查此路径还需要 ' + missing.join('、') + '。可补充文件或选择其他路径。',
+        409
+      )
+    return allowed
+  }
+
   start(projectId: string, runId: string, pathId: string, modelConfigId: string): AnalysisAccepted {
     this.assertWritable()
     if (this.closing.signal.aborted) throw new ApiError('ANALYSIS_STOPPED', '分析服务已停止', 503)
@@ -186,7 +276,7 @@ export class PathAnalysisService {
     const path = this.repo.detail({ projectId, runId, pathId }) as unknown as PathDetail
     if (path.steps.length > MAX_AGENT_STEPS)
       throw new ApiError('ANALYSIS_LIMIT', '当前单路径分析最多读取 16 步，请缩小展开深度', 413)
-    this.repo.scans.disclosure.require(projectId, runId, modelConfigId)
+    this.checkPathFiles(path, this.repo.scans.disclosure.require(projectId, runId, modelConfigId))
     if (this.agentMode)
       this.repo.scans.recovery.binding({ projectId, runId }, pathId, modelConfigId)
     let execution: RecoveryExecution | undefined
@@ -231,9 +321,13 @@ export class PathAnalysisService {
     this.repo.scans.recovery.assertStart({ projectId, runId })
     if (!Number.isInteger(maxPaths) || maxPaths < 1 || maxPaths > 100)
       throw new ApiError('QUERY_INVALID_INPUT', '每次队列最多处理 100 条路径', 400)
-    this.repo.scans.disclosure.require(projectId, runId, modelConfigId)
+    const approved = this.repo.scans.disclosure.require(projectId, runId, modelConfigId)
     let executionForItem: RecoveryExecution | undefined
     const onClaim = (pathId: string, attempt: number): void => {
+      if (approved.fileIndexes) {
+        const path = this.repo.detail({ projectId, runId, pathId }) as unknown as PathDetail
+        this.checkPathFiles(path, approved)
+      }
       executionForItem = this.agentMode
         ? this.repo.scans.recovery.begin(
             { projectId, runId },
@@ -281,6 +375,11 @@ export class PathAnalysisService {
           pathId: item.pathId
         }) as unknown as PathDetail
         const execution = executionForItem
+        if (
+          this.repo.scans.disclosure.require(projectId, runId, modelConfigId).scopeKey !==
+          approved.scopeKey
+        )
+          throw new ApiError('DISCLOSURE_SCOPE_CHANGED', '队列的文件授权已变化', 409)
         await this.review(
           { projectId, runId, modelConfigId, pathId: item.pathId, path },
           item.attempt,
@@ -341,6 +440,12 @@ export class PathAnalysisService {
           '任务源码版本与登记版本不一致，请重新预处理',
           409
         )
+      const disclosure = this.repo.scans.disclosure.require(
+        base.projectId,
+        base.runId,
+        base.modelConfigId
+      )
+      const allowedFiles = this.checkPathFiles(base.path, disclosure)
       const evidence: ReviewInput['evidence'] = []
       const readStep = async (stepIndex: number): Promise<ReviewInput['evidence'][number]> => {
         const step = base.path.steps[stepIndex]
@@ -371,15 +476,17 @@ export class PathAnalysisService {
             signal,
             base.runId
           )
-          const callee = step.edge.calledFilePath
-            ? await this.query.methodContext(
-                base.projectId,
-                step.edge.calledFilePath,
-                step.edge.calleeKey,
-                signal,
-                base.runId
-              )
-            : null
+          const callee =
+            step.edge.calledFilePath &&
+            (!allowedFiles || allowedFiles.has(step.edge.calledFilePath))
+              ? await this.query.methodContext(
+                  base.projectId,
+                  step.edge.calledFilePath,
+                  step.edge.calleeKey,
+                  signal,
+                  base.runId
+                )
+              : null
           const ranges = [caller ?? item, ...(callee ? [callee] : [])]
           item = {
             ...item,
@@ -399,11 +506,6 @@ export class PathAnalysisService {
       }
       if (!this.agentMode) for (const step of base.path.steps) await readStep(step.stepIndex)
       const listing = this.repo.list({ projectId: base.projectId, runId: base.runId })
-      const disclosure = this.repo.scans.disclosure.require(
-        base.projectId,
-        base.runId,
-        base.modelConfigId
-      )
       let transmissionId = ''
       const input: ReviewInput = {
         ...(execution ? { recovery: execution } : {}),
@@ -436,14 +538,26 @@ export class PathAnalysisService {
         }
       }
       if (this.agentMode && (!execution || execution.supportsMcp))
-        input.mcpBackend = new AuditMcpBackend(this.query, input)
+        input.mcpBackend = new AuditMcpBackend(this.query, input, allowedFiles)
+      if (
+        allowedFiles &&
+        base.path.steps.some(
+          (s) => s.edge.calledFilePath && !allowedFiles.has(s.edge.calledFilePath)
+        )
+      ) {
+        input.path = {
+          ...base.path,
+          truncated: true,
+          truncationReason: '部分被调用函数超出已授权文件范围'
+        }
+      }
       if (input.rulesVersion !== builtinRules.version)
         throw new ApiError('ANALYSIS_RULES_CHANGED', '历史规则版本不匹配，请重新预处理', 409)
       let result = validateResult(await this.reviewer(input, signal), input, this.agentMode)
       if (this.agentMode)
         result = reconcileTaint(
           result,
-          base.path.truncated ||
+          input.path.truncated ||
             evidence.some((_e, i) => combinedEvidence(input, i)?.complete === false) ||
             base.path.steps.some((s) => s.edge.resolutionStatus === 'unresolved'),
           base.path.sourceRef
@@ -461,7 +575,7 @@ export class PathAnalysisService {
           attempt,
           result,
           evidence.map((_e, index) => combinedEvidence(input, index)!),
-          base.path.truncated ||
+          input.path.truncated ||
             base.path.steps.some((s) => s.edge.resolutionStatus === 'unresolved')
         )
       })

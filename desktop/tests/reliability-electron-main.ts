@@ -152,7 +152,7 @@ void app.whenReady().then(async () => {
         'model navigation settled'
       )
       await js(
-        `localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ ...scope, pathId, tab: 'process' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
+        `localStorage.setItem('audit.view.v1','workbench');localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ ...scope, pathId, tab: 'process' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
       )
       const history = await service.audit('history', { ...scope, pathId })
       assert.ok(history.ok)

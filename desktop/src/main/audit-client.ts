@@ -21,6 +21,8 @@ export async function auditRequest(
   })
   if (!auditActions.includes(action)) return failed()
   try {
+    const scope = input as Record<string, unknown>
+    const mayWaitForStop = ['analyze', 'authorize'].includes(action) && !!scope?.previousScopeKey
     if (action === 'stop' || action === 'resume' || action === 'recovery')
       runControlInput(action, input)
     const response = await fetch(`http://127.0.0.1:${port}/chains/${action}`, {
@@ -28,7 +30,7 @@ export async function auditRequest(
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
       redirect: 'error',
-      signal: AbortSignal.timeout(action === 'prepare' ? 90000 : 10000)
+      signal: AbortSignal.timeout(mayWaitForStop ? 130000 : action === 'prepare' ? 90000 : 10000)
     })
     const raw = await response.text()
     // 2000 项快照清单可包含较长相对路径；仍单独设置有界响应上限。
@@ -57,8 +59,7 @@ export async function auditRequest(
       !isAuditData(action, body.data)
     )
       return failed()
-    const scope = input as Record<string, unknown>
-    for (const key of ['projectId', 'runId', 'pathId'])
+    for (const key of ['projectId', 'runId', 'pathId', 'filePath'])
       if (key in body.data && key in scope && body.data[key] !== scope[key]) return failed()
     return { ok: true, requestId: body.requestId, data: body.data }
   } catch {

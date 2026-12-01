@@ -443,6 +443,33 @@ export async function runAgentLoop(
                     stopReason: event.message.stopReason
                   }
                 })
+                if (event.message.content.some((item) => item.type === 'toolCall')) {
+                  // Only the explicitly marked public note from normal assistant text is recorded.
+                  const text = event.message.content
+                    .flatMap((item) => (item.type === 'text' ? [item.text] : []))
+                    .join('')
+                    .trim()
+                  let summary: string | null = null
+                  if (text.length <= 800 && text.startsWith('{')) {
+                    try {
+                      const value = JSON.parse(text)
+                      if (
+                        value &&
+                        Object.keys(value).length === 1 &&
+                        typeof value.progress === 'string'
+                      )
+                        summary = value.progress.trim().slice(0, 300) || null
+                    } catch {
+                      // Providers may omit the note or use a different format.
+                    }
+                  }
+                  record({
+                    type: 'model',
+                    status: 'tool_progress',
+                    summary,
+                    payload: { phase: 'before_tools' }
+                  })
+                }
               }
               input.observedModel?.(event.message.model)
             } catch {
@@ -484,7 +511,7 @@ export async function runAgentLoop(
             (gateway
               ? '遇到辅助方法未知时，可用audit_find_related按本步骤查询definition/incoming/outgoing，再以返回targetId调用audit_read_related；只允许一层关联，不能递归扩展。可调用audit_static_scan获取独立静态候选；unavailable/failed/零命中均不证明安全，finding编号不能用于原文引用。只有read返回的citations可支持原文，所有MCP调用计入原预算。'
               : '') +
-            '输出协议：只返回JSON。继续：{action:"continue",summary:string|null,next:string}；结束：{action:"finish",summary:string|null,result:{verdict:"unknown"|"safe"|"dangerous"|"invalid",summary:string,steps:[{stepIndex:number,dangerous:null|0|1,reason:string,quotes:string[],taintIn:[{name:string,origin:string,fromStep?:number,quotes:string[]}],taintOut:[{name:string,origin:string,quotes:string[]}],checks:{source:Check,argumentMapping:Check,assignment:Check,returnValue:Check,field:Check,defense:Check}}]}}。Check={status:"supported"|"blocked"|"unknown"|"not_applicable",reason:string,quotes:string[]}。' +
+            '调用工具时可在正常文本中附一条面向用户的公开进度，格式为{"progress":"简述正在核查什么或需要补哪项证据"}，最多300字。每次调用工具前可更新一次，省略时直接发起工具调用。无工具调用时只返回以下决策JSON。继续：{action:"continue",summary:string|null,next:string}；结束：{action:"finish",summary:string|null,result:{verdict:"unknown"|"safe"|"dangerous"|"invalid",summary:string,steps:[{stepIndex:number,dangerous:null|0|1,reason:string,quotes:string[],taintIn:[{name:string,origin:string,fromStep?:number,quotes:string[]}],taintOut:[{name:string,origin:string,quotes:string[]}],checks:{source:Check,argumentMapping:Check,assignment:Check,returnValue:Check,field:Check,defense:Check}}]}}。Check={status:"supported"|"blocked"|"unknown"|"not_applicable",reason:string,quotes:string[]}。' +
             '引用协议：工具citations提供id和对应原文行。所有quotes数组优先填写本步骤citations里的id，宿主会还原原文。不要自行改写源码，不要引用别的步骤或任务。每步quotes需1至5项；supported/blocked检查和每个污染值的quotes不能为空；unknown/not_applicable检查的quotes可以[]。所有六项检查必须齐全，reason都必须是非空字符串；没有污染值时taintIn/taintOut写[]。' +
             '防护状态专用协议：defense.status只用effective、absent、unknown、not_applicable。effective表示攻击被真实有效防护阻断，必须dangerous=0并引用防护代码；absent表示已读完整代码中没有有效防护，绝不是blocked，也不是安全，危险传播步骤用dangerous=1。防护实现缺失或有效性不明用unknown且dangerous=null。其他五项检查仍用Check。' +
             '实际Java场景：JdbcTemplate/NamedParameterJdbcTemplate的参数绑定只保护占位符对应的值，不能保护已拼接的表名、列名或排序；ORM创建查询需核查执行可达性，setParameter不修复之前拼接的查询结构。Servlet的HttpServletRequest.getParameter是外部来源。路径normalize或字符串startsWith本身不能证明根目录包含；ProcessBuilder构造需核查start和实际命令，参数数组不自动证明安全。辅助策略/白名单实现未知时，优先用已启用的关联工具读取，无法取得则保留unknown。' +

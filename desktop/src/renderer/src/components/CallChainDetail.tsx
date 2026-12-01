@@ -1,3 +1,4 @@
+import { PathReviewGuide } from './PathReviewGuide'
 import { useId } from 'react'
 import type { ReactNode } from 'react'
 import type { PathDetail } from '../../../shared/scan-contracts'
@@ -107,6 +108,7 @@ export function CallChainDetail({
           <p>{publicAnalysisText(detail.manualPoint.note)}</p>
         </aside>
       )}
+      <PathReviewGuide detail={detail} />
       <p className="audit-id" data-testid="detail-path-id">
         {detail.pathId}
       </p>

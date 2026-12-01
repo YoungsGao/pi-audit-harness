@@ -8,6 +8,15 @@ export interface SnapshotInfo {
   ignored: string[]
   files: { filePath: string; sha256: string; size: number }[]
 }
+export interface SourcePreview {
+  projectId: string
+  runId: string
+  filePath: string
+  startLine: number
+  endLine: number
+  text: string
+  clipped: boolean
+}
 export const disclosureCategories = [
   'Java 源码片段与可定位的调用方/被调用方函数（可能覆盖快照中的任意 Java 文件）',
   '相对文件路径、函数名、调用参数、项目/任务/路径标识',
@@ -26,6 +35,7 @@ export interface DisclosureScope {
   fileCount: number
   totalBytes: number
   categories: string[]
+  fileIndexes?: number[]
   authorized: boolean
 }
 export interface ManualRiskPoint {

@@ -283,6 +283,7 @@ export async function startHttpServer(
         '/chains/stop',
         '/chains/recovery',
         '/chains/resume',
+        '/chains/sourcePreview',
         '/chains/snapshot',
         '/chains/disclosure',
         '/chains/authorize',

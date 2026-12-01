@@ -149,7 +149,7 @@ void app.whenReady().then(async () => {
     await window.loadFile(join(__dirname, '../renderer/index.html'))
     await until(() => js('document.querySelectorAll("nav button").length===7'))
     await js(
-      `localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ ...scope, pathId, tab: 'path' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
+      `localStorage.setItem('audit.view.v1','workbench');localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ ...scope, pathId, tab: 'path' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
     )
     await until(() => js('!!document.querySelector("[data-testid=run-control-panel]")'))
     db = new DatabaseSync(join(root, 'runtime/storage/audit.sqlite3'), { readOnly: true })

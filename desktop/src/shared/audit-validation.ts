@@ -6,6 +6,7 @@ export const auditActions: AuditAction[] = [
   'stop',
   'recovery',
   'resume',
+  'sourcePreview',
   'snapshot',
   'disclosure',
   'authorize',
@@ -97,6 +98,21 @@ function summary(v: Record<string, unknown>): boolean {
 }
 export function isAuditData(action: AuditAction, data: unknown): boolean {
   if (['stop', 'recovery', 'resume'].includes(action)) return isRunRecoveryView(data)
+  if (action === 'sourcePreview')
+    return (
+      exact(data, ['projectId', 'runId', 'filePath', 'startLine', 'endLine', 'text', 'clipped']) &&
+      text(data.projectId) &&
+      text(data.runId) &&
+      text(data.filePath) &&
+      count(data.startLine) &&
+      Number(data.startLine) > 0 &&
+      count(data.endLine) &&
+      Number(data.endLine) >= Number(data.startLine) &&
+      Number(data.endLine) - Number(data.startLine) < 20 &&
+      typeof data.text === 'string' &&
+      data.text.length <= 12000 &&
+      typeof data.clipped === 'boolean'
+    )
   if (action === 'snapshot')
     return (
       exact(data, [
@@ -128,7 +144,7 @@ export function isAuditData(action: AuditAction, data: unknown): boolean {
           count(f.size)
       )
     )
-  if (!object(data) || !safeJson(data)) return false
+  if (!object(data)) return false
   if (action === 'disclosure' || action === 'authorize')
     return (
       exact(data, [
@@ -143,6 +159,7 @@ export function isAuditData(action: AuditAction, data: unknown): boolean {
         'modelId',
         'fileCount',
         'totalBytes',
+        ...(data.fileIndexes === undefined ? [] : ['fileIndexes']),
         'categories',
         'authorized'
       ]) &&
@@ -160,8 +177,14 @@ export function isAuditData(action: AuditAction, data: unknown): boolean {
       Array.isArray(data.categories) &&
       data.categories.length <= 10 &&
       data.categories.every(text) &&
+      (data.fileIndexes === undefined ||
+        (Array.isArray(data.fileIndexes) &&
+          data.fileIndexes.length === data.fileCount &&
+          data.fileIndexes.length <= 2000 &&
+          data.fileIndexes.every((i) => count(i) && i < 2000))) &&
       typeof data.authorized === 'boolean'
     )
+  if (!safeJson(data)) return false
   if (action === 'manualRisk')
     return (
       exact(data, ['projectId', 'runId', 'pathIds', 'snapshotId']) &&
@@ -403,8 +426,11 @@ export function isAuditData(action: AuditAction, data: unknown): boolean {
             'errorCode',
             'createdAt',
             'analysisStatus',
-            'modelConfigId'
+            'modelConfigId',
+            'paths'
           ]) &&
+          exact(r.paths, ['total', 'dangerous', 'pending', 'analyzing']) &&
+          Object.values(r.paths).every(count) &&
           summary({ ...r, state: r.state === 'scanning' ? 'ready' : r.state }) &&
           r.projectId === data.projectId &&
           ['runId', 'sourceStamp', 'rulesVersion', 'createdAt', 'analysisStatus'].every((k) =>

@@ -3,6 +3,7 @@ import { ApiError } from '../../shared/api-error.ts'
 import {
   emptyProjectReview,
   isRunReviewConfig,
+  isProjectReview,
   REVIEW_CONTEXT_BYTES,
   utf8Bytes
 } from '../../shared/template-contracts.ts'
@@ -150,7 +151,8 @@ export class TemplateRepository {
     projectId: string,
     runId: string,
     references: unknown = [],
-    expectedReview?: unknown
+    expectedReview?: unknown,
+    taskFocus?: unknown
   ): RunReviewConfig {
     if (!Array.isArray(references) || references.length > 4)
       throw new ApiError('TEMPLATE_SELECTION_INVALID', '每个任务最多选择 4 个知识模板', 400)
@@ -180,6 +182,13 @@ export class TemplateRepository {
         '创建任务前补充要求已变化，请重新读取并确认',
         409
       )
+    if (taskFocus !== undefined) {
+      if (typeof taskFocus !== 'string' || taskFocus.length > 1000)
+        throw new ApiError('PROJECT_REVIEW_INVALID', '本次审查重点最多 1000 字', 400)
+      review.focus = [review.focus, taskFocus.trim()].filter(Boolean).join('\n')
+      if (!isProjectReview(review))
+        throw new ApiError('PROJECT_REVIEW_INVALID', '项目与本次审查重点合计超过限制', 400)
+    }
     if (utf8Bytes(JSON.stringify({ templates, projectReview: review })) > REVIEW_CONTEXT_BYTES)
       throw new ApiError(
         'TEMPLATE_CONTEXT_LIMIT',

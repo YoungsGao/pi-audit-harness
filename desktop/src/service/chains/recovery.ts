@@ -21,6 +21,7 @@ import type {
 } from '../../shared/run-contracts.ts'
 import type { ModelConfig } from '../../shared/pi-contracts.ts'
 import type { LocalDatabase, Row } from '../storage/database.ts'
+import { DisclosureRepository } from '../storage/disclosure-repository.ts'
 import { SnapshotRepository } from '../storage/snapshot-repository.ts'
 import { TemplateRepository } from '../storage/template-repository.ts'
 import { GraphRepository } from '../storage/graph-repository.ts'
@@ -142,6 +143,7 @@ export class RunRecoveryStore {
     // Validate bytes, including files not read by the interrupted path. No current working-tree reads.
     for (const file of snapshot.files)
       new SnapshotRepository(this.db).read(scope.projectId, scope.runId, file.filePath)
+    const grant = new DisclosureRepository(this.db).preview(scope.projectId, scope.runId, modelId)
     return {
       ...scope,
       pathId,
@@ -153,6 +155,7 @@ export class RunRecoveryStore {
       snapshotId: snapshot.snapshotId,
       sourceStamp: snapshot.sourceStamp,
       manifestHash: digest(snapshot.files),
+      ...(grant.fileIndexes ? { fileScopeKey: grant.scopeKey } : {}),
       reviewHash: new TemplateRepository(this.db).run(scope.projectId, scope.runId).contextHash,
       rulesHash: digest(builtinRules),
       model,

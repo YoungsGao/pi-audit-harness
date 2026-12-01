@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import appIcon from '../../resources/icon.png?asset'
 import { helpLinks } from '../shared/help-links'
 import { mcpActions } from '../shared/mcp-settings'
 import { readFile, stat, writeFile } from 'node:fs/promises'
@@ -33,6 +34,7 @@ function createWindow(): void {
     minWidth: 860,
     minHeight: 600,
     title: 'pi-audit-harness',
+    icon: appIcon,
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

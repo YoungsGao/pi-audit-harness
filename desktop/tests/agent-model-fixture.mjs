@@ -123,6 +123,12 @@ export async function createAgentModelFixture({
       send(
         {
           role: 'assistant',
+          ...(mode === 'ui03'
+            ? {
+                content: JSON.stringify({ progress: '先核对这一步的源码和参数来源。' }),
+                reasoning_content: 'fixture-private-reasoning-marker'
+              }
+            : {}),
           tool_calls: batch.map((arguments_, index) => ({
             index,
             id: 'read-' + requests.length + '-' + index,

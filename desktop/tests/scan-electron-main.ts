@@ -18,6 +18,7 @@ import { createScanModelFixture } from './scan-model-fixture.mjs'
 import cleanupPath from './db02-cleanup-worker.ts?modulePath'
 const root = resolve('.scan-test-data', randomUUID())
 const qa04 = process.env.PI_AUDIT_QA04 === '1'
+const conversationTest = process.env.PI_AUDIT_CONVERSATION_TEST === '1'
 const openedReports: string[] = []
 let pingRequests = 0
 const qaEvidence: Record<string, unknown> = {
@@ -104,6 +105,7 @@ async function confirmDisclosure(): Promise<void> {
   await until(() => js('!!document.querySelector("[data-testid=disclosure-authorized]")'))
 }
 async function verifyWorkspaceLayout(): Promise<void> {
+  await js('document.querySelector(".project-metadata").open=true')
   const results: unknown[] = []
   for (const [width, height] of [
     [1450, 1000],
@@ -163,6 +165,7 @@ async function verifyWorkspaceLayout(): Promise<void> {
   }
   window!.setContentSize(1450, 1250)
   await js('document.querySelector("main").scrollTop=0')
+  await js('document.querySelector(".project-metadata").open=false')
   writeFileSync(join(root, 'workspace-layout.json'), JSON.stringify(results, null, 2))
   console.info(
     'PASS layout: independent main scroll, stationary navigation, no page/horizontal overflow at desktop, tablet, narrow and short viewport sizes.'
@@ -194,8 +197,20 @@ async function captureWorkspace(name: string): Promise<void> {
   }
   window!.setContentSize(1450, 1250)
 }
+async function captureConversation(name: string): Promise<void> {
+  await js("document.querySelector('.path-picker').scrollIntoView({block:'start'})")
+  await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+  const contents = window!.webContents
+  await contents.capturePage(undefined, { stayHidden: true, stayAwake: true })
+  writeFileSync(
+    join(root, name + '.png'),
+    (await contents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG()
+  )
+}
 void app.whenReady().then(async () => {
   try {
+    let serviceStarting = conversationTest
+    let sourceListCalls = 0
     ipcMain.handle('app:get-info', () => ({
       name: 'Scan integration',
       version: '1',
@@ -210,11 +225,16 @@ void app.whenReady().then(async () => {
         )
     )
     ipcMain.handle('analysis:stop-stream', (_e, id: string) => service.stopAnalysisStream(id))
-    ipcMain.handle('service:get-status', () => service.getStatus())
+    ipcMain.handle('service:get-status', () =>
+      serviceStarting ? { ...service.getStatus(), status: 'starting' } : service.getStatus()
+    )
     ipcMain.handle('service:check-health', () => service.checkHealth())
     ipcMain.handle('storage:get-overview', () => service.getStorageOverview())
     ipcMain.handle('metadata:get', () => service.metadata('list'))
-    ipcMain.handle('sources:list', () => service.source('list'))
+    ipcMain.handle('sources:list', () => {
+      sourceListCalls++
+      return service.source('list')
+    })
     ipcMain.handle('models:get-catalog', () => service.modelSettings())
     ipcMain.handle('model:test', (_e, id: string) => service.testModel(id))
     ipcMain.handle(
@@ -273,6 +293,23 @@ void app.whenReady().then(async () => {
     })
     await window.loadFile(join(__dirname, '../renderer/index.html'))
     await until(() => js('!!document.querySelector(".sources-page")'))
+    if (conversationTest) {
+      await until(() => js('document.querySelector(".sidebar-status")?.title==="本地服务启动中"'))
+      assert.equal(sourceListCalls, 0)
+      assert.deepEqual(
+        await js(
+          'Array.from(document.querySelectorAll(".sidebar nav button"), button => button.textContent)'
+        ),
+        ['项目管理', '审计分析', '审计报告', '审计模板', '模型配置', '扩展服务', '对照评测']
+      )
+      serviceStarting = false
+      window.webContents.send('service:status-changed', service.getStatus())
+      await until(() => js('!!document.querySelector(".tree-project-toggle")'))
+      assert.equal(
+        await js('document.querySelector(".tree-project-toggle").title'),
+        localProject.projectName
+      )
+    }
     await verifyWorkspaceLayout()
     await js(
       'Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="模型配置").click()'
@@ -283,7 +320,7 @@ void app.whenReady().then(async () => {
     await js('document.querySelector("nav button").focus()')
     window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' })
     window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' })
-    await until(() => js('document.activeElement?.getAttribute("title")==="项目管理"'))
+    await until(() => js('document.activeElement?.getAttribute("title")==="审计分析"'))
     const keyboardFocus = await js<{ visible: boolean; style: string; width: string }>(
       '({ visible: document.activeElement.matches(":focus-visible"), style: getComputedStyle(document.activeElement).outlineStyle, width: getComputedStyle(document.activeElement).outlineWidth })'
     )
@@ -291,7 +328,7 @@ void app.whenReady().then(async () => {
       keyboardFocus.visible && keyboardFocus.style !== 'none',
       JSON.stringify(keyboardFocus)
     )
-    await js('document.activeElement.click()')
+    await js('document.querySelector(\'.sidebar nav button[title="项目管理"]\').click()')
     await until(() =>
       js(
         '!!document.querySelector(".sources-page") && document.querySelector("main").scrollTop===0'
@@ -336,6 +373,8 @@ void app.whenReady().then(async () => {
       await js(
         'Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="项目管理").click()'
       )
+      await js("document.querySelector('.import-actions button').click()")
+      await until(() => js("!!document.querySelector('dialog:modal')"))
       for (const [label, value] of [
         ['源码项目名称', 'QA04 本地 Java/Spring 样例'],
         ['本地源码目录', resolve('tests/fixtures/scan-java')]
@@ -349,11 +388,7 @@ void app.whenReady().then(async () => {
       await js(
         'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="导入本地源码").click()'
       )
-      await until(() =>
-        js(
-          'document.querySelector(\'[data-testid="source-status"]\')?.textContent.includes("源码登记成功")'
-        )
-      )
+      await until(() => js('!!document.querySelector(".audit-view-switch")'))
       const localSources =
         await service.source<import('../src/shared/source-contracts').SourceCatalog>('list')
       assert.equal(localSources.ok, true)
@@ -361,6 +396,9 @@ void app.whenReady().then(async () => {
         (project) => project.projectName === 'QA04 本地 Java/Spring 样例'
       )!
       assert.equal(localProject.fileCount, 3)
+      await js(
+        'Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="项目管理").click()'
+      )
       qaEvidence.local = {
         projectId: localProject.projectId,
         path: localProject.path,
@@ -369,7 +407,7 @@ void app.whenReady().then(async () => {
         importedThroughRenderer: true
       }
       await js(
-        'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="重新检测 Git 与 rg").click()'
+        'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="GitHub 仓库").click()'
       )
       await until(() =>
         js(
@@ -384,11 +422,7 @@ void app.whenReady().then(async () => {
         'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="下载公开 GitHub 仓库").click()'
       )
       const cloneDeadline = Date.now() + 70000
-      while (
-        !(await js(
-          'document.querySelector(\'[data-testid="source-status"]\')?.textContent.includes("仓库下载并登记成功")'
-        ))
-      ) {
+      while (!(await js('!!document.querySelector(".audit-view-switch")'))) {
         const failure = await js<string>(
           'document.querySelector(\'[data-testid="source-status"][role="alert"]\')?.textContent??""'
         )
@@ -423,11 +457,209 @@ void app.whenReady().then(async () => {
     )
     await until(() =>
       js(
-        'Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="预处理并生成调用链"&&!b.disabled)'
+        'Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="审查这个项目"&&!b.matches(":disabled"))'
       )
     )
     await js(
-      "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='预处理并生成调用链').click()"
+      'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="审查这个项目").click()'
+    )
+    await until(() =>
+      js(
+        'Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="发送并审查当前路径"&&!b.matches(":disabled"))'
+      )
+    )
+    assert.equal(modelRequests(), 0)
+    assert.ok(
+      await js(
+        'document.querySelector(".conversation-send [data-testid=path-review-guide]").textContent.includes("JDBC Statement 查询")'
+      )
+    )
+    assert.equal(
+      await js("document.querySelector('.extra-template-options')?.open ?? false"),
+      false
+    )
+    assert.ok(
+      await js('document.querySelector(".conversation-send").textContent.includes("接收服务")')
+    )
+    await js('document.querySelector(".conversation-send details").open=true')
+    const preset = (label: string): string =>
+      `Array.from(document.querySelectorAll('.conversation-send .review-actions button')).find(b => b.textContent.trim() === ${JSON.stringify(label)})`
+    for (const [button, label] of [
+      ['选取整个快照', '整个快照'],
+      ['选取路径涉及的文件', '路径涉及的文件']
+    ]) {
+      await js(`${preset(button)}.click()`)
+      await until(() => js(`${preset(button)}?.getAttribute('aria-pressed') === 'true'`))
+      assert.ok(
+        await js(
+          `document.querySelector('.send-selection-status').textContent.includes(${JSON.stringify(label)})`
+        )
+      )
+      assert.equal(await js("document.querySelectorAll('.send-file-list input:checked').length"), 3)
+    }
+    assert.equal(modelRequests(), 0)
+    const file = '.conversation-send input[type=checkbox]'
+    await js(`document.querySelector(${JSON.stringify(file)}).click()`)
+    await until(() =>
+      js(
+        'Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="保存范围并等待补充"&&!b.matches(":disabled"))'
+      )
+    )
+    if (conversationTest) {
+      await js(
+        'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="保存范围并等待补充").click()'
+      )
+      await until(() =>
+        js(
+          'Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="保存范围并等待补充"&&!b.matches(":disabled"))'
+        )
+      )
+      assert.equal(modelRequests(), 0)
+      await js(`document.querySelector(${JSON.stringify(file)}).click()`)
+      await until(() =>
+        js(
+          'Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="发送并审查当前路径"&&!b.matches(":disabled"))'
+        )
+      )
+      const task = await js(`document.querySelector('select[aria-label="审计任务"]').value`)
+      await js(
+        'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="发送并审查当前路径").click()'
+      )
+      await until(() =>
+        js(`
+        document.querySelector('.conversation-progress h2')?.textContent === '审查进度' &&
+        document.querySelector('.activity-message')?.textContent.includes('先核对这一步的源码和参数来源')
+      `)
+      )
+      await captureConversation('conversation-live')
+      await until(() =>
+        js('document.querySelector(".conversation-progress h2")?.textContent==="本次审查结果"')
+      )
+      await until(() =>
+        js(
+          `document.querySelector('.conversation-activity')?.textContent.includes('完成当前轮检查')`
+        )
+      )
+      // One model round (three tool responses + the final decision) is one collapsible group.
+      assert.equal(await js("document.querySelectorAll('.activity-tools').length"), 1)
+      assert.equal(
+        await js("document.querySelectorAll('.activity-tools li.activity-tool').length"),
+        3
+      )
+      assert.equal(
+        await js("document.querySelector('.activity-tools summary').textContent"),
+        '推理了 4 次，执行了 3 次工具'
+      )
+      assert.equal(await js("document.querySelector('.activity-tools').open"), false)
+      assert.deepEqual(
+        await js(
+          'Array.from(document.querySelectorAll(".path-card-body strong"), label => label.textContent).sort()'
+        ),
+        ['Web.export(String)', 'Web.search(String)']
+      )
+      for (const width of [1450, 480]) {
+        window.setContentSize(width, 1250)
+        await js(
+          'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+        )
+        const layout = await js<{
+          panels: number[][]
+          headings: number[]
+          pathRows: number[]
+          horizontalOverflow: boolean
+        }>(`(() => {
+          const rect = selector => document.querySelector(selector).getBoundingClientRect()
+          const main = document.querySelector('main')
+          return {
+            panels: ['.path-picker', '.conversation-review', '.conversation-send']
+              .map(selector => [rect(selector).left, rect(selector).right]),
+            headings: ['.path-picker h2', '.conversation-task h2', '.conversation-progress h2', '.conversation-send h2']
+              .map(selector => rect(selector).left),
+            pathRows: Array.from(document.querySelectorAll('.path-card'), card => card.getBoundingClientRect().top),
+            horizontalOverflow: main.scrollWidth > main.clientWidth + 1
+          }
+        })()`)
+        const [picker, review, send] = layout.panels
+        assert.deepEqual(send, review, 'review and send panels share a reading column')
+        if (width === 1450) {
+          assert.ok(picker[1] < review[0], 'path list sits beside the conversation')
+          assert.ok(
+            review[1] - review[0] > picker[1] - picker[0],
+            'conversation is the wider column'
+          )
+        } else {
+          assert.deepEqual(review, picker, 'panels stack at narrow widths')
+        }
+        assert.equal(new Set(layout.headings.slice(width === 1450 ? 1 : 0)).size, 1)
+        assert.ok(layout.pathRows[1] > layout.pathRows[0], 'paths form a vertical list')
+        assert.equal(layout.horizontalOverflow, false, `horizontal overflow at ${width}`)
+        await captureConversation(width === 1450 ? 'conversation-result' : 'conversation-narrow')
+      }
+      window.setContentSize(1450, 1250)
+      await js("document.querySelector('.activity-tools summary').click()")
+      assert.equal(await js("document.querySelector('.activity-tools').open"), true)
+      await js("document.querySelector('.conversation-chain summary').click()")
+      assert.ok(
+        await js(
+          "document.querySelector('.conversation-chain[open] code')?.textContent.includes('SearchService')"
+        )
+      )
+      console.info('CONVERSATION_SCREENSHOTS=', root)
+      assert.equal(
+        await js("document.body.textContent.includes('fixture-private-reasoning-marker')"),
+        false
+      )
+      assert.ok(modelRequests() > 0)
+      await js(
+        'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="查看路径证据").click()'
+      )
+      assert.equal(await js(`document.querySelector('select[aria-label="审计任务"]').value`), task)
+      assert.equal(
+        await js(
+          'document.querySelector("[data-testid=detail-tab-evidence]").getAttribute("aria-selected")'
+        ),
+        'true'
+      )
+      await js(
+        'Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="项目管理").click()'
+      )
+      const projectToggle = '.tree-project-toggle'
+      assert.equal(await js(`document.querySelector('${projectToggle}').ariaExpanded`), 'true')
+      await js(`document.querySelector('${projectToggle}').click()`)
+      assert.equal(await js('document.querySelector(".tree-run")'), null)
+      await js(`document.querySelector('${projectToggle}').click()`)
+      await until(() =>
+        js('document.querySelector(".tree-run small")?.textContent.includes("2 条路径")')
+      )
+      await js('document.querySelector(".tree-run").click()')
+      await until(() =>
+        js(
+          `document.querySelector('select[aria-label="审计任务"]')?.value===${JSON.stringify(task)} && !!document.querySelector('.tree-run[aria-current="true"]')`
+        )
+      )
+      await js(
+        'Array.from(document.querySelectorAll(".audit-view-switch button")).find(b=>b.textContent==="对话审计").click()'
+      )
+      await js('document.querySelector(".tree-add").click()')
+      await until(() =>
+        js('document.querySelector(".audit-start h2")?.textContent==="开始新的审查任务"')
+      )
+      assert.equal(
+        await js('document.querySelector(\'select[aria-label="审计项目"]\').value'),
+        localProject.projectId
+      )
+      await service.stop()
+      await cleanup()
+      await fixture.close()
+      window.destroy()
+      console.info(
+        'PASS conversation: cold-start project history, stored task navigation, new task, live public progress, tool groups, result and evidence.'
+      )
+      app.exit(0)
+      return
+    }
+    await js(
+      'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="专业工作台").click()'
     )
     await until(() =>
       js(
@@ -613,11 +845,18 @@ void app.whenReady().then(async () => {
       ),
       true
     )
-    assert.equal(
+    const history = (await service.audit('history', {
+      projectId: localProject.projectId,
+      runId,
+      pathId: firstPath
+    })) as ApiResult<import('../src/shared/sse-contracts').AnalysisHistory>
+    assert.equal(history.ok, true)
+    assert.ok(history.data.frames.length > 0)
+    assert.deepEqual(
       await js(
-        '(()=>{const ids=[...document.querySelectorAll(\'[data-testid="analysis-timeline"] > li\')].map(e=>Number(e.dataset.eventId));return ids.length===10&&ids.every((id,i)=>id===i+1)})()'
+        `Array.from(document.querySelectorAll('[data-testid="analysis-timeline"] > li'), e => Number(e.dataset.eventId))`
       ),
-      true
+      history.data.frames.map((frame) => frame.id)
     )
     assert.equal(
       await js(
@@ -661,6 +900,10 @@ void app.whenReady().then(async () => {
     await loaded
     await js(
       "Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()"
+    )
+    await until(() => js('!!document.querySelector(".audit-view-switch")'))
+    await js(
+      'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="专业工作台").click()'
     )
     await until(() =>
       js(
@@ -837,6 +1080,10 @@ void app.whenReady().then(async () => {
     await js(
       'Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="审计分析").click()'
     )
+    await until(() => js('!!document.querySelector(".audit-view-switch")'))
+    await js(
+      'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="专业工作台").click()'
+    )
     await until(() =>
       js(
         `document.querySelector('select[aria-label="审计任务"]')?.value===${JSON.stringify(runId)}`
@@ -886,7 +1133,7 @@ void app.whenReady().then(async () => {
         "document.querySelector('[data-testid=\"analysis-result\"]')?.textContent.includes('最新路径状态failed')"
       )
     )
-    assert.equal(failingFixture.requests.length, 1)
+    assert.equal(failingFixture.requests.length, 2)
 
     await until(() =>
       js(
@@ -936,6 +1183,10 @@ void app.whenReady().then(async () => {
     await js(
       "Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()"
     )
+    await until(() => js('!!document.querySelector(".audit-view-switch")'))
+    await js(
+      'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="专业工作台").click()'
+    )
     await until(() =>
       js(
         `document.querySelector('[data-testid="detail-path-id"]')?.textContent && document.querySelector('[aria-label="审计任务"]')?.value===${JSON.stringify(finalRun)}`
@@ -946,7 +1197,7 @@ void app.whenReady().then(async () => {
       firstPath
     )
     assert.equal(modelRequests(), 8)
-    assert.equal(failingFixture.requests.length, 1)
+    assert.equal(failingFixture.requests.length, 2)
     // 在原任务补充真实调用位置：表单 -> 快照校验 -> pending -> 同一 SSE/Agent/报告流程。
     await js(
       `(()=>{const s=document.querySelector('[aria-label="审计任务"]');s.value=${JSON.stringify(runId)};s.dispatchEvent(new Event('change',{bubbles:true}))})()`
@@ -1026,12 +1277,10 @@ void app.whenReady().then(async () => {
         'Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="项目管理").click()'
       )
       await js(
-        'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="重新检测 Git 与 rg").click()'
+        'Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="GitHub 仓库").click()'
       )
       await until(() =>
-        js(
-          'document.querySelector(\'[aria-label="源码导入"]\')?.textContent.includes("未检测到可用 Git")'
-        )
+        js('document.querySelector("dialog:modal")?.textContent.includes("未检测到 Git")')
       )
       const missingGit = await service.source('github', {
         gitUrl: 'https://github.com/spring-guides/qa04-missing-git'

@@ -181,50 +181,56 @@ export function McpPage(): React.JSX.Element {
               : '读取中'}
           </span>
         </div>
-        <div className="mcp-runtime-form">
-          <label>
-            Python 解释器
-            <input
-              aria-label="Python解释器"
-              value={pythonPath}
-              placeholder="留空自动检测；或输入 python.exe 完整路径"
-              onChange={(e) => setPythonPath(e.target.value)}
+        <details
+          key={runtime?.state === 'failed' ? 'failed' : 'normal'}
+          open={runtime?.state === 'failed' || undefined}
+        >
+          <summary>运行环境与连接信息</summary>
+          <div className="mcp-runtime-form">
+            <label>
+              Python 解释器
+              <input
+                aria-label="Python解释器"
+                value={pythonPath}
+                placeholder="留空自动检测；或输入 python.exe 完整路径"
+                onChange={(e) => setPythonPath(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <button
+              type="button"
               disabled={busy}
-            />
-          </label>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void work(async () => {
-                await request('configureRuntime', { pythonPath: pythonPath.trim() })
-                await refresh()
-                setMessage('运行环境已保存并启动。')
-              })
-            }
-          >
-            保存运行环境
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void work(async () => {
-                setRuntime((await request('restartRuntime', {})) as McpRuntimeInfo)
-                await refresh()
-                setMessage('Python MCP已重新启动。')
-              })
-            }
-          >
-            重启服务
-          </button>
-        </div>
-        {runtime?.port && (
-          <p className="muted" data-testid="mcp-local-address">
-            本地地址 http://127.0.0.1:{runtime.port} · Python PID {runtime.pid} · /codegraph/mcp 与
-            /static/mcp
-          </p>
-        )}
+              onClick={() =>
+                void work(async () => {
+                  await request('configureRuntime', { pythonPath: pythonPath.trim() })
+                  await refresh()
+                  setMessage('运行环境已保存并启动。')
+                })
+              }
+            >
+              保存运行环境
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void work(async () => {
+                  setRuntime((await request('restartRuntime', {})) as McpRuntimeInfo)
+                  await refresh()
+                  setMessage('Python MCP已重新启动。')
+                })
+              }
+            >
+              重启服务
+            </button>
+          </div>
+          {runtime?.port && (
+            <p className="muted" data-testid="mcp-local-address">
+              本地地址 http://127.0.0.1:{runtime.port} · Python PID {runtime.pid} · /codegraph/mcp
+              与 /static/mcp
+            </p>
+          )}
+        </details>
         {error && (
           <p role="alert" className="error-text" data-testid="mcp-error">
             {error}
