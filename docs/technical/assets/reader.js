@@ -43,6 +43,7 @@
     let clean;
     try { clean = decodeURIComponent(url.split('#')[0]); } catch (e) { return '#'; }
     const target = normalize((path || 'README.md').split('/').slice(0, -1).join('/') + '/' + clean);
+    if (!technical && img && target.startsWith('docs/')) return './' + target.slice(5);
     if (technical && !img && /\.md$/i.test(target)) return '#doc=' + encodeURIComponent(target);
     if (!technical && !img && target.startsWith('docs/technical/')) {
       const rel = target.slice('docs/technical/'.length);

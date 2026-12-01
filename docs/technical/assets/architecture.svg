@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="508" viewBox="0 0 1000 508" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">pi-audit-harness 桌面审计工作台架构</title>
+  <desc id="desc">React 工作台通过预加载桥接调用 Electron 主进程。主进程通过带认证的本机 HTTP 访问审计服务。服务读写 SQLite，调用本机 Python MCP 扩展，并在获得源码发送授权后请求选定模型。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#3c536a"/></marker>
+    <marker id="remote-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#8b5a23"/></marker>
+    <style>
+      text{font-family:"Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#162c41}
+      .group{font-size:16px;font-weight:700}.name{font-size:21px;font-weight:700}
+      .detail{font-size:16px;fill:#405368}.edge{font-size:15px;fill:#334c60}
+      .wire{fill:none;stroke:#3c536a;stroke-width:2;marker-end:url(#arrow)}
+      .node{fill:#fff;stroke:#9aaec2;stroke-width:1.4}
+    </style>
+  </defs>
+  <rect width="1000" height="508" rx="16" fill="#fff"/>
+  <!-- Electron process boundary -->
+  <rect x="13" y="13" width="974" height="287" rx="13" fill="#f0f5fb" stroke="#b9c9d9"/>
+  <text x="34" y="41" class="group">Electron 桌面客户端</text>
+  <g>
+    <rect class="node" x="38" y="58" width="350" height="77" rx="8"/>
+    <text x="56" y="88" class="name">审计工作台</text>
+    <text x="56" y="116" class="detail">React 渲染进程 · 路径复核与报告预览</text>
+    <path class="wire" d="M388 104H609"/>
+    <text x="500" y="92" text-anchor="middle" class="edge">preload · 固定 IPC</text>
+    <rect class="node" x="612" y="58" width="350" height="77" rx="8"/>
+    <text x="630" y="88" class="name">Electron 主进程</text>
+    <text x="630" y="116" class="detail">窗口校验 · 服务管理 · 报告另存</text>
+    <path class="wire" d="M785 135V192"/>
+    <text x="775" y="168" text-anchor="end" class="edge">本机认证 HTTP / SSE</text>
+  </g>
+  <g>
+    <rect x="38" y="195" width="924" height="85" rx="8" fill="#e1edfc" stroke="#7399c4" stroke-width="1.5"/>
+    <text x="58" y="228" class="name">审计服务</text>
+    <text x="158" y="228" class="detail">utilityProcess · TypeScript</text>
+    <text x="58" y="258" class="detail">源码快照与候选路径</text>
+    <text x="352" y="258" class="detail">CodeGraph 查询与证据管理</text>
+    <text x="665" y="258" class="detail">Pi 分析、停止恢复与报告生成</text>
+  </g>
+  <!-- Local dependencies and the separately authorized external endpoint -->
+  <rect x="13" y="352" width="637" height="142" rx="13" fill="#eef7f3" stroke="#adcdbf"/>
+  <rect x="669" y="352" width="318" height="142" rx="13" fill="#fff6e9" stroke="#dbbd8d"/>
+  <text x="34" y="382" class="group">本机资源</text>
+  <text x="690" y="382" class="group">外部服务</text>
+  <path class="wire" d="M169 280V401"/>
+  <text x="179" y="328" class="edge">读写</text>
+  <path class="wire" d="M480 280V400"/>
+  <text x="491" y="328" class="edge">MCP · 本机 HTTP</text>
+  <path d="M824 280V400" fill="none" stroke="#8b5a23" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#remote-arrow)"/>
+  <text x="835" y="328" class="edge">确认发送范围后</text>
+  <g>
+    <path d="M39 415C39 399 302 399 302 415V464C302 480 39 480 39 464Z" fill="#fff" stroke="#84ab98" stroke-width="1.4"/>
+    <path d="M39 415C39 431 302 431 302 415" fill="none" stroke="#84ab98" stroke-width="1.4"/>
+    <text x="170" y="449" text-anchor="middle" class="name">SQLite</text>
+    <text x="170" y="470" text-anchor="middle" class="detail">任务、证据与人工复核记录</text>
+    <rect x="333" y="402" width="295" height="76" rx="8" fill="#fff" stroke="#84ab98" stroke-width="1.4"/>
+    <text x="351" y="434" class="name">Python MCP 服务</text>
+    <text x="351" y="461" class="detail">FastMCP · 补证查询与可选静态扫描</text>
+    <rect x="690" y="402" width="273" height="76" rx="8" fill="#fff" stroke="#be9565" stroke-width="1.4"/>
+    <text x="708" y="434" class="name">选定的模型供应商</text>
+    <text x="708" y="461" class="detail">Chat Completions 兼容接口</text>
+  </g>
+</svg>
