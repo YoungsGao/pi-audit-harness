@@ -1,5 +1,7 @@
 # pi-audit-harness · Java/Spring 源码审计工作台
 
+![支持平台 Windows x64](docs/technical/assets/badges/platform.svg) ![开发运行时 Node.js 24](docs/technical/assets/badges/node.svg) ![许可证 MIT](docs/technical/assets/badges/license.svg)
+
 面向负责 Java/Spring 代码审查的安全工程师。一次版本评审中，你可以固定待审源码，打开一条候选路径，逐行核对输入、传播与防护逻辑，再把人工判断和引用的源码一起交给开发团队。
 
 **交付物是一份可回查的审计报告。** 即使开发分支随后变化，复核人员仍能查看当次快照的文件、行号和证据。材料不足的路径保留为“未知”，方便下一位读者判断还缺什么。
@@ -35,29 +37,9 @@
 
 ## 架构
 
-```
-┌────────────────────────────── Electron ──────────────────────────────┐
-│  Renderer (React 19 + TypeScript)                                    │
-│  ├─ 项目管理 / 模型配置 / 审计分析 / 审计报告 / 模板 / 扩展服务         │
-│  │      fixed IPC · contextIsolation · 文本转义                        │
-│  └───────────────────────────────────────────────────────────────  │
-│  Main (Electron)                                                     │
-│  ├─ window-security · report-export · 客户端代理模块                   │
-│  └───────────────────────────────────────────────────────────────  │
-│  Service (utilityProcess · TypeScript)                               │
-│  ├─ 源码登记与预处理 · 候选调用链 · SQLite (schema v15, 21 表)          │
-│  ├─ 受控 Agent 循环 (Pi SDK 1.2.0) · 预算/停止/恢复 · SSE              │
-│  ├─ CodeGraph 固定快照查询 · 内置静态扫描                              │
-│  └─ 报告生成 · 评测中心 · 扩展服务管理                                 │
-└──────────────────────────────────────────────────────────────────────┘
-        │ stdio / HTTP (MCP)
-        ▼
-┌────────────────────────────┐   ┌─────────────────────────────────────┐
-│ python/src/pi_audit        │   │ 外部供应商模型接口                   │
-│ 本地 MCP 服务 (FastMCP)     │   │ OpenAI Chat Completions 兼容协议     │
-│ 补证查询 · Semgrep 封装     │   │ (Responses-only 不支持)             │
-└────────────────────────────┘   └─────────────────────────────────────┘
-```
+![Electron 进程、本机资源及模型供应商之间的调用关系](docs/technical/assets/architecture.svg)
+
+[查看矢量原图](docs/technical/assets/architecture.svg)
 
 更多设计细节见[技术文档 01·项目架构与运行](docs/technical/01.项目架构与运行.md)。
 

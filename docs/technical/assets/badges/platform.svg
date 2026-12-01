@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="155" height="22" viewBox="0 0 155 22" role="img" aria-label="Platform: Windows x64">
+  <title>Platform: Windows x64</title>
+  <defs><clipPath id="shape"><rect width="155" height="22" rx="4"/></clipPath></defs>
+  <g clip-path="url(#shape)">
+    <path fill="#354356" d="M0 0h63v22H0z"/>
+    <path fill="#2563a0" d="M63 0h92v22H63z"/>
+  </g>
+  <g fill="white" text-anchor="middle" font-family="Verdana,Arial,sans-serif" font-size="12">
+    <text x="31.5" y="15">Platform</text><text x="109" y="15">Windows x64</text>
+  </g>
+</svg>
