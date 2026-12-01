@@ -106,8 +106,8 @@ export function EvaluationsPage(): React.JSX.Element {
     }
   }
   return (
-    <section className="evaluations-page" data-testid="evaluations-page">
-      <h2>对照评测中心</h2>
+    <section className="card evaluations-page" data-testid="evaluations-page">
+      <h2>实验配置</h2>
       <p>
         同一场景分别运行：A 只读步骤 → B 加 CodeGraph → C
         再加静态扫描。各组使用相同模型、提示版本、源码与单路径预算；只改变允许工具。

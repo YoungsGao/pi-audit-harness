@@ -51,7 +51,7 @@ export function ModelsPage(): React.JSX.Element {
         if (result.ok) {
           setCatalog(result.data)
           setChosenId(result.data.selection.configId ?? '')
-          setMessage('模型配置读取成功')
+          setMessage('')
         } else
           setMessage(`${result.error.code}：${result.error.message}（请求 ${result.requestId}）`)
         setBusy(false)
@@ -152,28 +152,25 @@ export function ModelsPage(): React.JSX.Element {
     options.unshift(catalog.selection.model)
   return (
     <section className="card models-page" aria-label="手动模型配置">
-      <h2>手动模型配置</h2>
-      <OpenRouterGuide
-        key={catalog?.total === 0 ? 'first' : 'settings'}
-        firstConfiguration={catalog?.total === 0}
-      />
       <p role="status" aria-live="polite">
         {message}
       </p>
-      <p>填写服务要求的 Base URL 和模型 ID。保存、刷新和选择都不会发送模型请求。</p>
-      <button
-        type="button"
-        disabled={locked}
-        onClick={() =>
-          void run(async (current) => {
-            const data = value(await window.audit.getModelCatalog())
-            if (current()) applyCatalog(data)
-            return '模型配置读取成功'
-          })
-        }
-      >
-        刷新模型配置
-      </button>
+      <div className="settings-heading">
+        <h2>模型连接</h2>
+        <button
+          type="button"
+          disabled={locked}
+          onClick={() =>
+            void run(async (current) => {
+              const data = value(await window.audit.getModelCatalog())
+              if (current()) applyCatalog(data)
+              return '模型配置读取成功'
+            })
+          }
+        >
+          刷新模型配置
+        </button>
+      </div>
       <div className="model-config-layout">
         <div className="model-selection-pane">
           <fieldset disabled={locked || !catalog}>
@@ -188,7 +185,7 @@ export function ModelsPage(): React.JSX.Element {
                 <option value="">未选择配置</option>
                 {options.map((item) => (
                   <option key={item.configId} value={item.configId}>
-                    {item.name} / {item.modelId} / {item.configId}
+                    {item.name} · {item.modelId}
                   </option>
                 ))}
               </select>
@@ -202,14 +199,12 @@ export function ModelsPage(): React.JSX.Element {
               应用选择
             </button>
             <p data-testid="selected-summary">
-              已保存的当前选择：
+              当前模型 ·
               {catalog?.selection.model
-                ? `${catalog.selection.model.name} / ${catalog.selection.model.modelId} / ${catalog.selection.configId}`
+                ? `${catalog.selection.model.name} / ${catalog.selection.model.modelId}`
                 : '未选择配置'}
             </p>
-            <p className="muted">
-              保存配置不会自动切换当前选择。当前选择与编辑区中的配置可以不同。
-            </p>
+            <p className="muted">选择配置后点击“应用选择”，供后续审查使用。</p>
             {catalog?.selection.model && (
               <button type="button" onClick={() => requestEditor(catalog.selection.model)}>
                 编辑当前选择
@@ -240,8 +235,9 @@ export function ModelsPage(): React.JSX.Element {
           )}
           <form noValidate onSubmit={save}>
             <p>
-              正在编辑 ID：{draft.configId ?? '保存后生成'} / revision：
-              {draft.expectedRevision ?? '新建'}
+              {draft.configId
+                ? `正在编辑 · ${draft.name}（版本 ${draft.expectedRevision}）`
+                : '填写服务地址与模型信息，然后保存配置。'}
             </p>
             <label>
               配置名称
@@ -330,6 +326,10 @@ export function ModelsPage(): React.JSX.Element {
           </form>
         </fieldset>
       </div>
+      <OpenRouterGuide
+        key={catalog?.total === 0 ? 'first' : 'settings'}
+        firstConfiguration={catalog?.total === 0}
+      />
       <h3>已保存配置</h3>
       <p>
         共 {catalog?.total ?? 0} 条，显示最近 {catalog?.models.length ?? 0} 条（最多 100 条）。
@@ -338,8 +338,10 @@ export function ModelsPage(): React.JSX.Element {
       <ul className="model-saved-list">
         {catalog?.models.map((item) => (
           <li key={item.configId}>
-            <strong>{item.name}</strong> / {item.modelId} / {item.configId} / revision{' '}
-            {item.revision}
+            <strong>{item.name}</strong> · {item.modelId}
+            <details>
+              <summary>配置详情</summary>编号 {item.configId} · 版本 {item.revision}
+            </details>
             <p>
               {item.baseUrl} /{' '}
               {item.credentialState === 'referenced' ? '已关联系统凭据' : '未设置密钥'}

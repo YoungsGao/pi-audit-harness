@@ -4,8 +4,10 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { ServiceManager } from '../src/main/service-manager'
+import type { AuditAction } from '../src/shared/scan-contracts'
 import type { ApiResult } from '../src/shared/service-protocol'
 import type { SourceCatalog } from '../src/shared/source-contracts'
+import type { TemplateAction } from '../src/shared/template-contracts'
 const root = mkdtempSync(join(tmpdir(), 'pi-source-electron-'))
 app.setPath('userData', join(root, 'profile'))
 let window: BrowserWindow | undefined
@@ -35,6 +37,13 @@ void app.whenReady().then(async () => {
     ipcMain.handle('service:check-health', () => service.checkHealth())
     ipcMain.handle('storage:get-overview', () => service.getStorageOverview())
     ipcMain.handle('metadata:get', () => service.metadata('list'))
+    ipcMain.handle('models:get-catalog', () => service.modelSettings())
+    ipcMain.handle('audit:action', (_event, action: AuditAction, input: unknown) =>
+      service.audit(action, input)
+    )
+    ipcMain.handle('templates:action', (_event, action: TemplateAction, input: unknown) =>
+      service.templates(action, input)
+    )
     ipcMain.handle('sources:tools', () => service.source('tools'))
     ipcMain.handle('sources:list', () => service.source('list'))
     ipcMain.handle('sources:local', (_e, v: unknown) => service.source('local', v))
@@ -55,8 +64,12 @@ void app.whenReady().then(async () => {
     await window.loadFile(join(__dirname, '../renderer/index.html'))
     await service.start()
     await until(() =>
-      js(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='导入本地源码')`)
+      js(
+        'document.querySelector(".project-tree .tree-empty")?.textContent.includes("还没有登记源码项目")'
+      )
     )
+    await js("document.querySelector('.import-actions button').click()")
+    await until(() => js("!!document.querySelector('dialog:modal')"))
     await js(
       `Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='选择源码文件夹').click()`
     )
@@ -67,19 +80,21 @@ void app.whenReady().then(async () => {
     await js(
       `Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='导入本地源码').click()`
     )
-    await until(() =>
-      js(
-        `document.querySelector('[data-testid="source-status"]').textContent.includes('源码登记成功')`
-      )
-    )
+    await until(() => js('!!document.querySelector(".audit-page")'))
     const list = await js<ApiResult<SourceCatalog>>('window.audit.listSources()')
     assert.equal(list.ok, true)
     if (!list.ok) throw Error()
     const id = list.data.projects[0].projectId
     assert.equal(list.data.total, 1)
-    await js(
-      `Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify('打开源码项目 ' + id)}).click()`
+    await until(() =>
+      js(
+        `document.querySelector('[aria-label="审计项目"]')?.value===${JSON.stringify(id)} && !!document.querySelector('.project-tree [data-active="true"]')`
+      )
     )
+    await js('document.querySelector(\'.sidebar nav button[title="项目管理"]\').click()')
+    await until(() => js('!!document.querySelector(".source-project")'))
+    await js("document.querySelector('.source-project summary').click()")
+    await js("document.querySelector('.source-project details button').click()")
     await until(() => js(`document.querySelector('aside[aria-label="已打开源码项目"]')!==null`))
     const pid = (service as unknown as { child: { pid: number } }).child.pid
     await service.stop()

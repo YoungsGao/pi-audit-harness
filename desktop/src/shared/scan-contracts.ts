@@ -24,6 +24,14 @@ export interface ScanRun extends Omit<ScanSummary, 'state'> {
   createdAt: string
   analysisStatus: string
   modelConfigId: string | null
+  /** Path counts for task lists; the statistics action remains the detailed source. */
+  paths: ScanRunPathCounts
+}
+export interface ScanRunPathCounts {
+  total: number
+  dangerous: number
+  pending: number
+  analyzing: number
 }
 export interface ScanStatistics {
   paths: number
@@ -94,6 +102,7 @@ export type AuditAction =
   | 'stop'
   | 'recovery'
   | 'resume'
+  | 'sourcePreview'
   | 'snapshot'
   | 'disclosure'
   | 'authorize'
@@ -116,6 +125,7 @@ export interface AnalysisAccepted {
 }
 export type AuditData =
   | import('./run-contracts').RunRecoveryView
+  | import('./input-enhancements').SourcePreview
   | import('./input-enhancements').SnapshotInfo
   | import('./input-enhancements').DisclosureScope
   | (GraphSaved & { snapshotId: string })

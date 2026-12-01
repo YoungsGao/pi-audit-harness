@@ -20,3 +20,4 @@ __pycache__/
 /desktop/manual-lab/
 /desktop/scripts/manual-lab*.mjs
 /docs/technical/*实验手册*.md
+/.claude/

@@ -4,6 +4,7 @@ directories:
   buildResources: build
 files:
   - out/**
+  - resources/icon.png
   - package.json
   - '!node_modules/@colbymchenry/codegraph-*/**'
   - '!tests/**'
@@ -36,15 +37,19 @@ extraResources:
     filter:
       - codegraph-*/**/*
 win:
+  icon: build/icon.ico
   executableName: pi-audit-harness
   target:
     - nsis
 nsis:
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
   artifactName: pi-audit-harness-${version}-win-x64-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: false
 mac:
+  icon: build/icon.icns
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
@@ -55,6 +60,7 @@ mac:
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
+  icon: build/icon.png
   target:
     - AppImage
     - snap

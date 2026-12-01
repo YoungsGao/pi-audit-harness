@@ -24,6 +24,8 @@ export async function createAgentHarness(t, mode = 'continue', budgets = {}, mod
         : '') +
       'stmt.executeQuery("SELECT "+q); } }'
   )
+  for (const [name, content] of Object.entries(modelOptions.extraSources ?? {}))
+    await writeFile(join(source, name), content)
   const db = openStorage(join(root, 'runtime')),
     sources = new SourceRepository(db)
   const project = await importLocal(sources, { projectName: 'agent learning', path: source })
@@ -54,14 +56,13 @@ export async function createAgentHarness(t, mode = 'continue', budgets = {}, mod
         : undefined,
     readSecret: async () => 'local-fixture-key'
   }
-  chains.analysis = new PathAnalysisService(
-    repo,
-    query,
-    (input, signal) =>
-      runAgentLoop(runtime, ports, input, signal, { ...defaultLoopLimits, ...budgets }),
-    true
-  )
-  const prepared = await chains.action('prepare', { projectId: project.projectId })
+  const reviewer = (input, signal) =>
+    runAgentLoop(runtime, ports, input, signal, { ...defaultLoopLimits, ...budgets })
+  chains.analysis = new PathAnalysisService(repo, query, reviewer, true)
+  const prepared = await chains.action('prepare', {
+    projectId: project.projectId,
+    ...(modelOptions.taskFocus ? { taskFocus: modelOptions.taskFocus } : {})
+  })
   const scope = { projectId: project.projectId, runId: prepared.runId }
   // 此 fixture 明确模拟用户确认；未确认拒绝行为由 input-enhancements.test 覆盖。
   const disclosure = await chains.action('disclosure', { ...scope, modelConfigId: 'model' })
@@ -78,7 +79,7 @@ export async function createAgentHarness(t, mode = 'continue', budgets = {}, mod
     db.close()
     if (!modelOptions.keepFiles) await rm(root, { recursive: true, force: true })
   })
-  return { root, source, db, repo, query, chains, model, runtime, scope, prepared, ports }
+  return { root, source, db, repo, query, chains, model, runtime, scope, prepared, ports, reviewer }
 }
 export async function waitDone(repo, scope) {
   const end = Date.now() + 15000

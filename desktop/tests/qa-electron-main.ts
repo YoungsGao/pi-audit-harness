@@ -192,7 +192,7 @@ void app.whenReady().then(async () => {
     const scaleRun = scaleScenarios[1].run
     const listAt = performance.now()
     await js(
-      `localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ projectId: scaleRun.projectId, runId: scaleRun.runId, pathId: scaleRun.pathIds[0], tab: 'path' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
+      `localStorage.setItem('audit.view.v1','workbench');localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ projectId: scaleRun.projectId, runId: scaleRun.runId, pathId: scaleRun.pathIds[0], tab: 'path' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
     )
     await until(() =>
       js(
@@ -227,7 +227,7 @@ void app.whenReady().then(async () => {
     )
     const graphAt = performance.now()
     await js(
-      `localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ projectId: longRun.projectId, runId: longRun.runId, pathId: longRun.pathIds[0], tab: 'path' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
+      `localStorage.setItem('audit.view.v1','workbench');localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ projectId: longRun.projectId, runId: longRun.runId, pathId: longRun.pathIds[0], tab: 'path' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
     )
     await until(() => js('document.querySelectorAll("[data-testid=path-node]").length===50'))
     qaMetrics.graph50ReadyMs = performance.now() - graphAt
@@ -242,7 +242,7 @@ void app.whenReady().then(async () => {
       'Array.from(document.querySelectorAll("nav button")).find(b=>b.textContent==="模型配置").click()'
     )
     await js(
-      `localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ ...scope, pathId, tab: 'path' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
+      `localStorage.setItem('audit.view.v1','workbench');localStorage.setItem('audit.detail.selection.v1',JSON.stringify(${JSON.stringify({ ...scope, pathId, tab: 'path' })}));Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='审计分析').click()`
     )
     await until(() => js('!!document.querySelector("[data-testid=run-control-panel]")'))
     db = new DatabaseSync(join(root, 'runtime/storage/audit.sqlite3'), { readOnly: true })

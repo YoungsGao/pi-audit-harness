@@ -15,10 +15,13 @@ export class AuditMcpBackend {
   readonly input: Pick<ReviewInput, 'projectId' | 'runId' | 'pathId' | 'path'>
   private readonly targets = new Map<string, { stepIndex: number; item: QueryItem }>()
   readonly snapshot: ReturnType<CodeQueryService['snapshots']['info']>
+  private readonly allowedFiles?: ReadonlySet<string>
   constructor(
     query: CodeQueryService,
-    input: Pick<ReviewInput, 'projectId' | 'runId' | 'pathId' | 'path'>
+    input: Pick<ReviewInput, 'projectId' | 'runId' | 'pathId' | 'path'>,
+    allowedFiles?: ReadonlySet<string>
   ) {
+    this.allowedFiles = allowedFiles
     this.query = query
     this.input = input
     this.snapshot = query.snapshots.info(input.projectId, input.runId)
@@ -37,6 +40,12 @@ export class AuditMcpBackend {
     if (receipt.name === 'audit_find_related')
       for (const row of receipt.output.items) {
         const item = row.item as QueryItem
+        if (
+          this.allowedFiles &&
+          (!this.allowedFiles.has(item?.location?.filePath) ||
+            (item.symbol && !this.allowedFiles.has(item.symbol.location.filePath)))
+        )
+          throw new ApiError('QUERY_FILE_OUT_OF_SCOPE', '关联文件超出授权范围', 403)
         const id = this.targetId(args, item)
         if (
           row.targetId !== id ||
@@ -63,6 +72,8 @@ export class AuditMcpBackend {
         throw new ApiError('RUN_MCP_CORRUPT', '补证范围不是本步骤已授权关联定位', 409)
     }
     for (const range of receipt.output.ranges) {
+      if (this.allowedFiles && !this.allowedFiles.has(range.filePath))
+        throw new ApiError('QUERY_FILE_OUT_OF_SCOPE', '工具回执超出授权范围', 403)
       const raw = this.query.snapshots
         .read(this.input.projectId, this.input.runId, range.filePath)
         .split('\n')
@@ -107,10 +118,12 @@ export class AuditMcpBackend {
     )
   }
   async context(signal: AbortSignal, withGraph = true): Promise<Record<string, unknown>> {
-    const files = this.snapshot.files.map((f) => ({
-      filePath: f.filePath,
-      source: this.query.snapshots.read(this.input.projectId, this.input.runId, f.filePath)
-    }))
+    const files = this.snapshot.files
+      .filter((f) => !this.allowedFiles || this.allowedFiles.has(f.filePath))
+      .map((f) => ({
+        filePath: f.filePath,
+        source: this.query.snapshots.read(this.input.projectId, this.input.runId, f.filePath)
+      }))
     let graph: import('../query/graph-contracts.ts').McpGraphProjection = {
       engine: 'basic',
       gaps: ['CODEGRAPH_NOT_AVAILABLE'],
@@ -129,6 +142,21 @@ export class AuditMcpBackend {
           throw error
         graph.gaps.push(error.code)
       }
+    if (this.allowedFiles) {
+      const allowed = this.allowedFiles
+      graph.methods = graph.methods.filter(
+        (m) =>
+          allowed.has(m.item.location.filePath) &&
+          (!m.item.symbol || allowed.has(m.item.symbol.location.filePath))
+      )
+      const keys = new Set(graph.methods.map((m) => m.key))
+      graph.calls = graph.calls
+        .filter((c) => allowed.has(c.filePath))
+        .map((c) => ({
+          ...c,
+          targets: c.targets.filter((key) => keys.has(key))
+        }))
+    }
     return {
       projectId: this.input.projectId,
       runId: this.input.runId,

@@ -151,7 +151,7 @@ test('v13 databases upgrade append-only to MCP receipts without altering old mig
     "INSERT INTO projects(id,name,path,source_type,created_at,updated_at) VALUES('legacy','legacy','C:/fixture','local','now','now')"
   )
   migrate(db)
-  assert.equal(db.get('PRAGMA user_version').user_version, 15)
+  assert.equal(db.get('PRAGMA user_version').user_version, 16)
   assert.deepEqual(db.all('SELECT * FROM schema_migrations WHERE version<=13'), history)
   assert.equal(db.get("SELECT name FROM projects WHERE id='legacy'").name, 'legacy')
   assert.ok(db.get("SELECT name FROM sqlite_schema WHERE name='tool_receipts'"))

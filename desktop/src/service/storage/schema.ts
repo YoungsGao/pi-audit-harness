@@ -196,6 +196,11 @@ CREATE INDEX idx_source_import_key ON source_imports(source_key,registered_at);
     version: 15,
     name: 'consolidated-project-run-and-audit-records',
     sql: consolidationMigration
+  },
+  {
+    version: 16,
+    name: 'active-run-disclosure',
+    sql: 'ALTER TABLE audit_runs ADD COLUMN active_scope_key TEXT REFERENCES disclosure_grants(scope_key);'
   }
 ]
 

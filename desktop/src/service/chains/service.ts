@@ -79,6 +79,25 @@ export class CallChainService {
             )
           : this.analysis.recovery(input.projectId, input.runId)
     }
+    if (action === 'sourcePreview') {
+      const row = queryInput(value, ['projectId', 'runId', 'filePath', 'startLine'])
+      const projectId = queryText(row.projectId, 80),
+        runId = queryText(row.runId, 80)
+      const filePath = queryText(row.filePath, 2048)
+      const lines = this.query.snapshots.read(projectId, runId, filePath).split(/\r?\n/)
+      const startLine = queryInteger(row.startLine, 1, lines.length)
+      const endLine = Math.min(startLine + 19, lines.length)
+      const excerpt = lines.slice(startLine - 1, endLine).join('\n')
+      return {
+        projectId,
+        runId,
+        filePath,
+        startLine,
+        endLine,
+        text: excerpt.slice(0, 12000),
+        clipped: excerpt.length > 12000
+      }
+    }
     if (action === 'snapshot') {
       const row = queryInput(value, ['projectId', 'runId'])
       return this.query.snapshots.info(queryText(row.projectId, 80), queryText(row.runId, 80))
@@ -87,15 +106,41 @@ export class CallChainService {
       const row = queryInput(
         value,
         action === 'authorize'
-          ? ['projectId', 'runId', 'modelConfigId', 'scopeKey']
-          : ['projectId', 'runId', 'modelConfigId']
+          ? [
+              'projectId',
+              'runId',
+              'modelConfigId',
+              'scopeKey',
+              'fileIndexes',
+              'pathId',
+              'previousScopeKey'
+            ]
+          : ['projectId', 'runId', 'modelConfigId', 'fileIndexes']
       )
       const projectId = queryText(row.projectId, 80),
         runId = queryText(row.runId, 80),
         modelId = queryText(row.modelConfigId, 80)
+      if (action === 'authorize' && row.pathId !== undefined) {
+        if (!this.analysis) throw new ApiError('ANALYSIS_NOT_READY', '分析服务尚未就绪', 503)
+        return this.analysis.applyScope(
+          projectId,
+          runId,
+          queryText(row.pathId, 100),
+          modelId,
+          queryText(row.scopeKey, 64),
+          row.fileIndexes,
+          queryText(row.previousScopeKey, 64)
+        )
+      }
       return action === 'authorize'
-        ? this.repo.scans.disclosure.confirm(projectId, runId, modelId, queryText(row.scopeKey, 64))
-        : this.repo.scans.disclosure.preview(projectId, runId, modelId)
+        ? this.repo.scans.disclosure.confirm(
+            projectId,
+            runId,
+            modelId,
+            queryText(row.scopeKey, 64),
+            row.fileIndexes
+          )
+        : this.repo.scans.disclosure.preview(projectId, runId, modelId, row.fileIndexes)
     }
     if (action === 'manualRisk') {
       const row = queryInput(value, [
@@ -187,7 +232,8 @@ export class CallChainService {
             'maxNodes',
             'maxPaths',
             'templateRefs',
-            'projectReviewRevision'
+            'projectReviewRevision',
+            'taskFocus'
           ]
         : action === 'runs'
           ? ['projectId']
@@ -196,7 +242,15 @@ export class CallChainService {
             : action === 'statistics'
               ? ['projectId', 'runId']
               : action === 'analyze'
-                ? ['projectId', 'runId', 'pathId', 'modelConfigId']
+                ? [
+                    'projectId',
+                    'runId',
+                    'pathId',
+                    'modelConfigId',
+                    'fileIndexes',
+                    'scopeKey',
+                    'previousScopeKey'
+                  ]
                 : ['projectId', 'runId', 'pathId']
     const row = queryInput(value, allowed),
       projectId = queryText(row.projectId, 80)
@@ -218,6 +272,16 @@ export class CallChainService {
       })
     if (action === 'analyze') {
       if (!this.analysis) throw new ApiError('ANALYSIS_NOT_READY', '单路径分析服务尚未接入', 503)
+      if (row.scopeKey !== undefined)
+        return this.analysis.startWithScope(
+          projectId,
+          queryText(row.runId, 80),
+          queryText(row.pathId, 100),
+          queryText(row.modelConfigId, 80),
+          queryText(row.scopeKey, 64),
+          row.fileIndexes,
+          queryText(row.previousScopeKey, 64)
+        )
       return this.analysis.start(
         projectId,
         queryText(row.runId, 80),
@@ -247,7 +311,8 @@ export class CallChainService {
       project.sourceStamp,
       builtinRules.version,
       row.templateRefs,
-      row.projectReviewRevision
+      row.projectReviewRevision,
+      row.taskFocus
     )
     this.scanning.add(projectId)
     const task = (async (): Promise<PreparedScan> => {

@@ -24,7 +24,7 @@ function unwrap<T>(result: ApiResult<T>): T {
     throw new Error(`${result.error.code}：${result.error.message}（请求 ${result.requestId}）`)
   return result.data
 }
-export function ReportsPage(): React.JSX.Element {
+export function ReportsPage({ onProjects }: { onProjects: () => void }): React.JSX.Element {
   const [filter, setFilter] = useState<ReportFilter>({ ...defaultReportFilter })
   const [preview, setPreview] = useState<ReportPreview | null>(null),
     [previewError, setPreviewError] = useState('')
@@ -38,6 +38,8 @@ export function ReportsPage(): React.JSX.Element {
       return null
     }
   })
+  const [projectsLoaded, setProjectsLoaded] = useState(false)
+  const [runsLoadedFor, setRunsLoadedFor] = useState('')
   const [projects, setProjects] = useState<SourceProject[]>([])
   const [projectId, setProjectId] = useState(''),
     [runId, setRunId] = useState('')
@@ -58,6 +60,7 @@ export function ReportsPage(): React.JSX.Element {
       .then((result) => {
         if (!alive) return
         const data = unwrap(result)
+        setProjectsLoaded(true)
         setProjects(data.projects)
         setProjectId(
           data.projects.some((p) => p.projectId === saved?.projectId)
@@ -81,6 +84,7 @@ export function ReportsPage(): React.JSX.Element {
         .then((result) => {
           if (!alive) return
           const data = unwrap(result) as ScanCatalog
+          setRunsLoadedFor(projectId)
           setRuns(data.runs)
           setRunId(
             data.runs.some((run) => run.runId === saved?.runId)
@@ -203,7 +207,7 @@ export function ReportsPage(): React.JSX.Element {
   }
   return (
     <section className="card audit-page reports-page" aria-label="已登记审计报告">
-      <h2>审计报告与结果导出</h2>
+      <h2>选择报告范围</h2>
       <p>
         按项目与任务导出已保存结果，不额外调用模型。HTML 与 JSON
         同时保留机器判断、独立人工复核和覆盖缺口；未完成内容明确标为阶段结果。
@@ -216,6 +220,7 @@ export function ReportsPage(): React.JSX.Element {
             value={projectId}
             disabled={busy}
             onChange={(e) => {
+              setRunsLoadedFor('')
               setProjectId(e.target.value)
               setRunId('')
               setRuns([])
@@ -256,145 +261,148 @@ export function ReportsPage(): React.JSX.Element {
           </select>
         </label>
       </div>
-      <fieldset className="report-filters" disabled={busy || !runId}>
-        <legend>导出范围</legend>
-        <label>
-          机器结论
-          <select
-            aria-label="导出机器结论"
-            value={filter.verdict}
-            onChange={(event) => {
-              setPreview(null)
-              setFilter({ ...filter, verdict: event.target.value as ReportFilter['verdict'] })
-            }}
-          >
-            {[
-              ['all', '全部机器结论'],
-              ['dangerous', '静态证据支持风险'],
-              ['safe', '当前路径已阻断'],
-              ['unknown', '风险未知']
-            ].map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          调查状态
-          <select
-            aria-label="导出调查状态"
-            value={filter.pathStatus}
-            onChange={(event) => {
-              setPreview(null)
-              setFilter({ ...filter, pathStatus: event.target.value as ReportFilter['pathStatus'] })
-            }}
-          >
-            {[
-              ['all', '全部调查状态'],
-              ['pending', '待分析'],
-              ['analyzing', '分析中'],
-              ['completed', '已完成'],
-              ['failed', '失败'],
-              ['unresolved', '证据不足'],
-              ['invalid', '无效调用链']
-            ].map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          人工复核
-          <select
-            aria-label="导出人工状态"
-            value={filter.reviewStatus}
-            onChange={(event) => {
-              setPreview(null)
-              setFilter({
-                ...filter,
-                reviewStatus: event.target.value as ReportFilter['reviewStatus']
-              })
-            }}
-          >
-            <option value="all">全部人工状态</option>
-            {reviewStates.map((value) => (
-              <option value={value} key={value}>
-                {reviewLabels[value]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </fieldset>
-      <div className="report-preview" data-testid="report-preview" aria-live="polite">
-        {preview ? (
-          <>
-            <h3>{preview.stageReport ? '阶段结果预览' : '已保存结果预览'}</h3>
-            <p>
-              当前范围 {preview.statistics.paths} / 任务共 {preview.allStatistics.paths} 条路径
-            </p>
-            <div className="report-preview-counts">
-              <span>
-                机器风险 <strong>{preview.statistics.dangerous}</strong>
-              </span>
-              <span>
-                机器阻断 <strong>{preview.statistics.safe}</strong>
-              </span>
-              <span>
-                风险未知 <strong>{preview.statistics.unknown}</strong>
-              </span>
-              <span>
-                人工确认 <strong>{preview.reviewCounts.confirmed}</strong>
-              </span>
-              <span>
-                人工误报 <strong>{preview.reviewCounts.false_positive}</strong>
-              </span>
-            </div>
-            {preview.stageReasons.length > 0 && (
-              <details open>
-                <summary>阶段与范围说明</summary>
-                <ul>
-                  {preview.stageReasons.map((reason) => (
-                    <li key={reason}>{publicAnalysisText(reason)}</li>
-                  ))}
-                </ul>
-              </details>
+      {runId && (
+        <>
+          <fieldset className="report-filters" disabled={busy || !runId}>
+            <legend>导出范围</legend>
+            <label>
+              机器结论
+              <select
+                aria-label="导出机器结论"
+                value={filter.verdict}
+                onChange={(event) => {
+                  setPreview(null)
+                  setFilter({ ...filter, verdict: event.target.value as ReportFilter['verdict'] })
+                }}
+              >
+                {[
+                  ['all', '全部机器结论'],
+                  ['dangerous', '静态证据支持风险'],
+                  ['safe', '当前路径已阻断'],
+                  ['unknown', '风险未知']
+                ].map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              调查状态
+              <select
+                aria-label="导出调查状态"
+                value={filter.pathStatus}
+                onChange={(event) => {
+                  setPreview(null)
+                  setFilter({
+                    ...filter,
+                    pathStatus: event.target.value as ReportFilter['pathStatus']
+                  })
+                }}
+              >
+                {[
+                  ['all', '全部调查状态'],
+                  ['pending', '待分析'],
+                  ['analyzing', '分析中'],
+                  ['completed', '已完成'],
+                  ['failed', '失败'],
+                  ['unresolved', '证据不足'],
+                  ['invalid', '无效调用链']
+                ].map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              人工复核
+              <select
+                aria-label="导出人工状态"
+                value={filter.reviewStatus}
+                onChange={(event) => {
+                  setPreview(null)
+                  setFilter({
+                    ...filter,
+                    reviewStatus: event.target.value as ReportFilter['reviewStatus']
+                  })
+                }}
+              >
+                <option value="all">全部人工状态</option>
+                {reviewStates.map((value) => (
+                  <option value={value} key={value}>
+                    {reviewLabels[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+          <div className="report-preview" data-testid="report-preview" aria-live="polite">
+            {preview ? (
+              <>
+                <h3>{preview.stageReport ? '阶段结果预览' : '已保存结果预览'}</h3>
+                <p>
+                  当前范围 {preview.statistics.paths} / 任务共 {preview.allStatistics.paths} 条路径
+                </p>
+                <div className="report-preview-counts">
+                  <span>
+                    机器风险 <strong>{preview.statistics.dangerous}</strong>
+                  </span>
+                  <span>
+                    机器阻断 <strong>{preview.statistics.safe}</strong>
+                  </span>
+                  <span>
+                    风险未知 <strong>{preview.statistics.unknown}</strong>
+                  </span>
+                  <span>
+                    人工确认 <strong>{preview.reviewCounts.confirmed}</strong>
+                  </span>
+                  <span>
+                    人工误报 <strong>{preview.reviewCounts.false_positive}</strong>
+                  </span>
+                </div>
+                {preview.stageReasons.length > 0 && (
+                  <details open>
+                    <summary>阶段与范围说明</summary>
+                    <ul>
+                      {preview.stageReasons.map((reason) => (
+                        <li key={reason}>{publicAnalysisText(reason)}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                <p className="muted">
+                  机器和人工统计相互独立。筛选无结果不表示安全；生成前会再次核对预览版本。
+                </p>
+              </>
+            ) : (
+              <p>{runId ? '正在读取保存结果预览…' : '选择一个任务后查看导出范围。'}</p>
             )}
-            <p className="muted">
-              机器和人工统计相互独立。筛选无结果不表示安全；生成前会再次核对预览版本。
-            </p>
-          </>
-        ) : (
-          <p>{runId ? '正在读取保存结果预览…' : '选择一个任务后查看导出范围。'}</p>
-        )}
-        {previewError && <p role="alert">{publicAnalysisText(previewError)}</p>}
-      </div>
-      <button
-        className="button-primary"
-        data-testid="generate-report"
-        disabled={busy || !projectId || !runId || !!readError || !preview}
-        onClick={() => void act(() => createReport('html', false))}
-      >
-        {busy ? '报告操作进行中…' : '生成 HTML 报告'}
-      </button>
-      <button
-        className="button-primary"
-        data-testid="export-json"
-        disabled={busy || !preview || !!readError}
-        onClick={() => void act(() => createReport('json', true))}
-      >
-        导出 JSON 文件
-      </button>
-      <button disabled={busy || !runId} onClick={() => refresh((n) => n + 1)}>
-        刷新已登记报告
-      </button>
-      <p role="status" data-testid="report-message">
-        {message}
-      </p>
-      <p className="audit-id">
-        projectId={projectId || '未选择'} / runId={runId || '未选择'}
-      </p>
+            {previewError && <p role="alert">{publicAnalysisText(previewError)}</p>}
+          </div>
+          <button
+            className="button-primary"
+            data-testid="generate-report"
+            disabled={busy || !projectId || !runId || !!readError || !preview}
+            onClick={() => void act(() => createReport('html', false))}
+          >
+            {busy ? '报告操作进行中…' : '生成 HTML 报告'}
+          </button>
+          <button
+            data-testid="export-json"
+            disabled={busy || !preview || !!readError}
+            onClick={() => void act(() => createReport('json', true))}
+          >
+            导出 JSON 文件
+          </button>
+          <button disabled={busy || !runId} onClick={() => refresh((n) => n + 1)}>
+            刷新已登记报告
+          </button>
+          <p role="status" data-testid="report-message">
+            {message}
+          </p>
+        </>
+      )}
       {error && (
         <p role="alert" data-testid="report-error">
           {publicAnalysisText(error)}
@@ -405,7 +413,25 @@ export function ReportsPage(): React.JSX.Element {
           当前报告列表未确认：{publicAnalysisText(readError)}；下方仅为最近成功读取的登记记录。
         </p>
       )}
-      {!projects.length && <p>请先导入项目；报告只读取已有任务，不会自行开始扫描或分析。</p>}
+      {!runId && !error && !readError && (
+        <div className="report-empty">
+          {!projectsLoaded || (projectId && runsLoadedFor !== projectId) ? (
+            <p role="status">正在读取项目与任务…</p>
+          ) : !projects.length ? (
+            <>
+              <h3>还没有可导出的项目</h3>
+              <p>导入源码并保存审查结果后，可在这里预览和导出报告。</p>
+              <button onClick={onProjects}>前往项目管理</button>
+            </>
+          ) : (
+            <p>
+              {projectId
+                ? '此项目尚无可导出的任务，可切换项目或在审计分析中创建任务。'
+                : '请选择一个项目。'}
+            </p>
+          )}
+        </div>
+      )}
       {catalog && !catalog.reports.length && <p>该任务尚无已登记报告。</p>}
       {catalog && (
         <p className="muted">显示本任务最近 100 份登记；再次生成会创建新报告并保留旧报告。</p>

@@ -80,8 +80,9 @@ export function SourceDisclosure({
             项目：{scope.projectId} · 快照：{scope.snapshotId}
           </p>
           <p>
-            授权文件范围：当前快照全部 {scope.fileCount} 个 Java 文件，共 {scope.totalBytes}{' '}
-            字节；具体文件和忽略范围见上方快照清单。
+            授权文件范围：{scope.fileIndexes ? '当前授权清单中的' : '当前快照全部'}{' '}
+            {scope.fileCount} 个 Java 文件，共 {scope.totalBytes}{' '}
+            字节；可在对话审计的发送卡中查看和调整文件。
           </p>
           <ul>
             {scope.categories.map((category) => (

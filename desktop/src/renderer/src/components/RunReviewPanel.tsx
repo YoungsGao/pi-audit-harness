@@ -46,7 +46,7 @@ export function RunReviewPanel({
                   </li>
                 ))}
               </ul>
-              {!config.templates.length && <p>未选额外知识模板；保留内置规则。</p>}
+              {!config.templates.length && <p>本任务仅使用各路径对应的内置指引。</p>}
               <p>项目要求版本：{config.projectReview.revision}；修改当前配置不会改变此任务。</p>
               <details>
                 <summary>查看已保存的文档与要求</summary>

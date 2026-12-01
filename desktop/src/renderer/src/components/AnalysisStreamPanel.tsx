@@ -7,8 +7,15 @@ import type {
 import { terminalEvents } from '../../../shared/sse-contracts'
 import type { PathDetail, ScanStatistics } from '../../../shared/scan-contracts'
 import { mergeAnalysisFrames, analysisErrorHelp } from '../../../shared/analysis-view'
-import { publicAnalysisText, publicAnalysisValue } from '../../../shared/path-detail-view'
+import {
+  pathOutcome,
+  publicAnalysisText,
+  publicAnalysisValue,
+  savedEvidence
+} from '../../../shared/path-detail-view'
 import { AnalysisTimeline } from './AnalysisTimeline'
+import { isInvestigation } from '../../../shared/investigation'
+import { ConversationActivity } from './ConversationActivity'
 import { InvestigationPanel } from './InvestigationPanel'
 
 const verdicts = {
@@ -27,6 +34,22 @@ const connectionLabels: Record<ConnectionState, string> = {
   ended: '事件连接已结束',
   error: '连接异常，分析状态需核对'
 }
+type ResultTone = 'danger' | 'safe' | 'unknown' | 'failed'
+function resultTone(detail: PathDetail): ResultTone {
+  if (detail.status === 'failed' || detail.status === 'invalid') return 'failed'
+  if (detail.verdict === 'dangerous') return 'danger'
+  if (detail.verdict === 'safe') return 'safe'
+  return 'unknown'
+}
+// Plain-language reading of the stored verdict for people without audit background.
+const resultExplanation: Record<ResultTone, string> = {
+  danger:
+    '模型在源码中找到了外部输入未经有效防护到达危险调用的证据。建议尽快修复，并由熟悉业务的同事复核。',
+  safe: '这条路径上找到了有效的防护代码，外部输入在到达危险调用前已被拦截。其他路径仍需分别审查。',
+  unknown:
+    '现有证据还不足以判断是否存在风险，不能当作安全。可以补充相关源码文件后重新审查，或交给人工复核。',
+  failed: '这次审查没有正常完成，风险仍未知。检查模型配置或网络后，可以重新审查这条路径。'
+}
 export function AnalysisStreamPanel({
   projectId,
   runId,
@@ -37,7 +60,8 @@ export function AnalysisStreamPanel({
   statistics,
   sourceStamp,
   rulesVersion,
-  onUpdate
+  onUpdate,
+  compact = false
 }: {
   projectId: string
   runId: string
@@ -48,6 +72,7 @@ export function AnalysisStreamPanel({
   statistics: ScanStatistics | null
   sourceStamp: string
   rulesVersion: string
+  compact?: boolean
   onUpdate: () => void
 }): React.JSX.Element {
   const [frames, setFrames] = useState<StreamFrame[]>([]),
@@ -118,6 +143,7 @@ export function AnalysisStreamPanel({
       if (connection.current) void window.audit.stopAnalysisStream(connection.current)
     }
   }, [projectId, runId, chainId])
+  const historyInterval = compact && detail.status === 'analyzing' ? 600 : 2000
   useEffect(() => {
     let alive = true,
       reading = false
@@ -173,12 +199,12 @@ export function AnalysisStreamPanel({
       }
     }
     void read()
-    const timer = setInterval(() => void read(), 2000)
+    const timer = setInterval(() => void read(), historyInterval)
     return () => {
       alive = false
       clearInterval(timer)
     }
-  }, [projectId, runId, chainId, historyChoice, historyRevision])
+  }, [projectId, runId, chainId, historyChoice, historyRevision, historyInterval])
   async function disconnect(): Promise<void> {
     generation.current++
     if (connection.current) {
@@ -273,11 +299,28 @@ export function AnalysisStreamPanel({
   const terminal = [...frames].reverse().find((f) => terminalEvents.has(f.event))
   const selected = sessions.find((s) => s.sessionId === position.sessionId)
   const oldAttempt = !!selected && sessions[0]?.sessionId !== selected.sessionId
+  function selectSession(id: string): void {
+    generation.current++
+    session.current = id
+    cursor.current = 0
+    setFrames([])
+    setPosition({ sessionId: id, cursor: 0 })
+    setHistoryChoice(id)
+    setRetries(0)
+    setError('')
+    setHistoryLoading(true)
+  }
   function renderFrames(type: StreamFrame['data']['type']): React.JSX.Element {
     return (
       <ol>
         {frames
-          .filter((f) => f.data.type === type)
+          .filter(
+            (f) =>
+              f.data.type === type &&
+              (type !== 'thinking' ||
+                f.data.message ||
+                record(record(f.data.details).payload).phase !== 'before_tools')
+          )
           .map((f) => {
             const info = record(publicAnalysisValue(f.data.details)),
               payload = record(info.payload),
@@ -324,6 +367,100 @@ export function AnalysisStreamPanel({
             )
           })}
       </ol>
+    )
+  }
+  if (compact) {
+    const running = detail.status === 'analyzing'
+    const investigation = record(
+      frames.findLast((f) => f.event === 'investigation_info')?.data.details
+    ).payload
+    const progress = isInvestigation(investigation) ? investigation : null
+    const readSteps = progress?.steps.filter((step) => step.read !== 'pending').length ?? 0
+    const citations = detail.steps.flatMap((s) => savedEvidence(s.evidence)).slice(0, 4)
+    const finished = !running && detail.status !== 'pending'
+    const heading = finished ? '本次审查结果' : '审查进度'
+    const tone = resultTone(detail)
+    return (
+      <section className="conversation-progress" aria-label={heading}>
+        <h2>{heading}</h2>
+        {running && progress && progress.steps.length > 0 && (
+          <div className="conversation-meter" role="status">
+            <span>
+              已读取 {readSteps} / {progress.steps.length} 个步骤
+              {progress.nextAction ? ` · ${publicAnalysisText(progress.nextAction)}` : ''}
+            </span>
+            <span className="meter-track" aria-hidden="true">
+              <span style={{ width: `${(readSteps / progress.steps.length) * 100}%` }} />
+            </span>
+          </div>
+        )}
+        {!frames.length && detail.status === 'pending' && !historyLoading && (
+          <p className="conversation-empty">
+            这条路径尚未审查。确认下方的模型和源码范围后，即可开始。
+          </p>
+        )}
+        {finished && (
+          <div className="conversation-result" data-tone={tone}>
+            <strong className="conversation-outcome" role="status">
+              {pathOutcome(detail)}
+            </strong>
+            {detail.summary && (
+              <p className="result-summary">{publicAnalysisText(detail.summary)}</p>
+            )}
+            <p className="result-explain">{resultExplanation[tone]}</p>
+            {citations.length > 0 && (
+              <details>
+                <summary>查看引用的源码（{citations.length}）</summary>
+                {citations.map((e, i) => (
+                  <figure className="detail-evidence" key={i}>
+                    <figcaption>
+                      {publicAnalysisText(e.filePath)}:{e.startLine}–{e.endLine}
+                    </figcaption>
+                    <pre>{publicAnalysisText(e.quote)}</pre>
+                  </figure>
+                ))}
+              </details>
+            )}
+          </div>
+        )}
+        {(frames.length > 0 || running || sessions.length > 1) && (
+          <div className="conversation-process">
+            <div className="conversation-process-head">
+              <h3>审查过程</h3>
+              {sessions.length > 1 && (
+                <label className="conversation-attempt">
+                  <span>审查记录</span>
+                  <select
+                    aria-label="审查尝试"
+                    value={position.sessionId}
+                    disabled={historyLoading}
+                    onChange={(e) => selectSession(e.target.value)}
+                  >
+                    {sessions.map((s, i) => (
+                      <option key={s.sessionId} value={s.sessionId}>
+                        {i === 0 ? '最近一次' : `第 ${s.attemptId} 次`}审查 ·{' '}
+                        {new Date(s.createdAt).toLocaleString()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {oldAttempt && (
+              <p className="muted">当前显示较早的审查过程，上方结论来自最近一次审查。</p>
+            )}
+            <ConversationActivity frames={frames} running={running} />
+          </div>
+        )}
+        {!finished && (
+          <strong className="conversation-outcome visually-hidden" role="status">
+            {pathOutcome(detail)}
+          </strong>
+        )}
+        {(historyError || error) && <p role="alert">{historyError || error}</p>}
+        {expired && <p className="muted">部分早期记录已过期。</p>}
+        {hasMore && <button onClick={() => void loadMore()}>读取更多记录</button>}
+      </section>
     )
   }
   return (
@@ -400,17 +537,7 @@ export function AnalysisStreamPanel({
           aria-label="分析历史会话"
           value={position.sessionId}
           disabled={connected || historyLoading}
-          onChange={(e) => {
-            generation.current++
-            session.current = e.target.value
-            cursor.current = 0
-            setFrames([])
-            setPosition({ sessionId: e.target.value, cursor: 0 })
-            setHistoryChoice(e.target.value)
-            setRetries(0)
-            setError('')
-            setHistoryLoading(true)
-          }}
+          onChange={(e) => selectSession(e.target.value)}
         >
           <option value="" disabled>
             尚无分析会话

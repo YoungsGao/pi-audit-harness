@@ -11,6 +11,8 @@ import type {
   TemplateReference,
   ProjectReview
 } from '../../../shared/template-contracts'
+import { templateTitles } from '../template-titles'
+
 export interface ReviewSelection {
   templateRefs: TemplateReference[]
   projectReviewRevision: number
@@ -152,50 +154,61 @@ export function AuditReviewEditor({
   )
   return (
     <section className="input-help" aria-label="新任务审计配置" data-testid="review-config-editor">
-      <h3>新任务审计配置</h3>
+      <h3>按路径自动匹配审查指引</h3>
       <p>
-        内置 Java 候选规则始终启用。额外模板只提供审计知识，不自动扩展危险 API
-        检测器；自定义内容未经验证。
+        可以直接开始审查。准备完成后，每条候选路径都会使用命中规则的指引，例如 JDBC
+        查询会自动带上对应的 SQL 审查要点。
       </p>
       {loading && <p role="status">正在读取模板与项目补充要求…</p>}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-      <fieldset disabled={disabled || loading || saving}>
-        <legend>选择审计知识模板（最多 4 个）</legend>
-        <div className="template-choices">
-          {templates.map((item) => (
-            <label key={item.templateId}>
-              <input
-                type="checkbox"
-                aria-label={`选择模板 ${item.name}`}
-                checked={selected.includes(item.templateId)}
-                onChange={(e) => {
-                  const ids = e.target.checked
-                    ? [...selected, item.templateId]
-                    : selected.filter((id) => id !== item.templateId)
-                  selectedRef.current = ids
-                  setSelected(ids)
-                  setError('')
-                  const bytes = utf8Bytes(
-                    JSON.stringify({
-                      templates: templates.filter((t) => ids.includes(t.templateId)),
-                      projectReview: draft
-                    })
-                  )
-                  if (ids.length > 4 || bytes > REVIEW_CONTEXT_BYTES) {
-                    setError('最多选择 4 个模板；全部审查材料最多 12KiB。')
-                    onChange(null)
-                  } else if (!dirty) publish(ids, baseline, templates)
-                }}
-              />
-              <span>
-                {item.name} · v{item.revision} ·{' '}
-                {item.origin === 'builtin' ? '内置参考' : '自定义/未验证'}
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <details className="extra-template-options">
+        <summary>补充知识模板（已选 {selected.length} / 4）</summary>
+        <p>需要团队约定或其他规则的参考资料时再勾选。补充模板适用于本任务的所有路径。</p>
+        <fieldset disabled={disabled || loading || saving}>
+          <legend>选择补充模板</legend>
+          <div className="template-choices">
+            {templates.map((item) => (
+              <label key={item.templateId}>
+                <input
+                  type="checkbox"
+                  aria-label={`选择模板 ${item.name}`}
+                  checked={selected.includes(item.templateId)}
+                  disabled={selected.length >= 4 && !selected.includes(item.templateId)}
+                  onChange={(e) => {
+                    const ids = e.target.checked
+                      ? [...selected, item.templateId]
+                      : selected.filter((id) => id !== item.templateId)
+                    selectedRef.current = ids
+                    setSelected(ids)
+                    setError('')
+                    const bytes = utf8Bytes(
+                      JSON.stringify({
+                        templates: templates.filter((t) => ids.includes(t.templateId)),
+                        projectReview: draft
+                      })
+                    )
+                    if (ids.length > 4 || bytes > REVIEW_CONTEXT_BYTES) {
+                      setError('最多选择 4 个模板；全部审查材料最多 12KiB。')
+                      onChange(null)
+                    } else if (!dirty) publish(ids, baseline, templates)
+                  }}
+                />
+                <span>
+                  <strong>
+                    {item.origin === 'builtin'
+                      ? (templateTitles[item.name] ?? item.name)
+                      : item.name}
+                  </strong>
+                  <small>
+                    {item.origin === 'builtin' ? item.name : '自定义 · 未验证'} · v{item.revision}
+                  </small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </details>
       <details>
         <summary>项目级补充审查要求（保存后用于新任务）</summary>
         <fieldset disabled={disabled || loading || saving}>
