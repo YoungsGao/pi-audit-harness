@@ -1,4 +1,4 @@
-# pi-audit-harness 需求看板
+# TraceQuire 需求看板
 
 准备公开试用时，先阅读 [Windows 试用版上线需求](windows-preview.md)，按用户任务核对交付范围和发布条件。下方看板用于追踪各功能模块。
 

@@ -130,7 +130,7 @@ void app.whenReady().then(async () => {
       writeFileSync(join(root, 'source', file), source)
     }
     ipcMain.handle('app:get-info', () => ({
-      name: 'pi-audit-harness',
+      name: 'TraceQuire',
       version: '1',
       node: process.versions.node,
       electron: process.versions.electron
@@ -236,7 +236,7 @@ void app.whenReady().then(async () => {
       await js('getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()'),
       '#fcfcfd'
     )
-    assert.equal(await js('document.querySelector(".brand").textContent'), 'pi-audit-harness')
+    assert.equal(await js('document.querySelector(".brand").textContent'), 'TraceQuire')
     const layout = await js<{ left: number; right: number; editor: number; width: number }>(
       '(()=>{const a=document.querySelector(".model-selection-pane").getBoundingClientRect(),b=document.querySelector(".model-editor-pane").getBoundingClientRect();return {left:a.x,right:b.x,editor:b.width,width:document.querySelector(".model-config-layout").getBoundingClientRect().width}})()'
     )

@@ -63,7 +63,7 @@
     $('#source-link').href = source;
     toc.innerHTML = '<strong>本文目录</strong>' + Array.from(content.querySelectorAll('h2,h3')).map(h =>
       '<a href="#' + encodeURIComponent(h.id) + '" data-heading="' + esc(h.id) + '">' + esc(h.textContent) + '</a>').join('');
-    document.title = (technical ? (content.querySelector('h1')?.textContent || path) : 'pi-audit-harness') + ' · 文档';
+    document.title = (technical ? (content.querySelector('h1')?.textContent || path) : 'TraceQuire') + ' · 文档';
   }
 
   function list() {

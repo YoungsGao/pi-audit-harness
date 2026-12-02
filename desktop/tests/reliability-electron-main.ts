@@ -46,7 +46,7 @@ void app.whenReady().then(async () => {
   try {
     mkdirSync(root, { recursive: true })
     ipcMain.handle('app:get-info', () => ({
-      name: 'pi-audit-harness',
+      name: 'TraceQuire',
       version: '1',
       node: process.versions.node,
       electron: process.versions.electron

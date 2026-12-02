@@ -1,5 +1,5 @@
 appId: com.pi-audit-harness.desktop
-productName: pi-audit-harness
+productName: TraceQuire
 directories:
   buildResources: build
 files:
@@ -38,13 +38,13 @@ extraResources:
       - codegraph-*/**/*
 win:
   icon: build/icon.ico
-  executableName: pi-audit-harness
+  executableName: TraceQuire
   target:
     - nsis
 nsis:
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
-  artifactName: pi-audit-harness-${version}-win-x64-setup.${ext}
+  artifactName: TraceQuire-${version}-win-x64-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: false

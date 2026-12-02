@@ -1,4 +1,4 @@
-# pi-audit-harness · Java/Spring 源码审计工作台
+# TraceQuire · Java/Spring 源码审计工作台
 
 ![支持平台 Windows x64](docs/technical/assets/badges/platform.svg) ![开发运行时 Node.js 24](docs/technical/assets/badges/node.svg) ![许可证 MIT](docs/technical/assets/badges/license.svg)
 
@@ -6,7 +6,7 @@
 
 **交付物是一份可回查的审计报告。** 即使开发分支随后变化，复核人员仍能查看当次快照的文件、行号和证据。材料不足的路径保留为“未知”，方便下一位读者判断还缺什么。
 
-> A local audit workbench for Java/Spring source code. Bounded candidate call chains are investigated by a controlled agent loop; every conclusion must be grounded in a pinned source snapshot and independently reviewed by a human. Chinese-first documentation; the desktop client targets Windows x64.
+> TraceQuire is a local audit workbench for Java/Spring source code. Bounded candidate call chains are investigated by a controlled agent loop; every conclusion must be grounded in a pinned source snapshot and independently reviewed by a human. Chinese-first documentation; the desktop client targets Windows x64.
 
 ![审计分析](docs/technical/assets/ui11-analysis-desktop.png)
 

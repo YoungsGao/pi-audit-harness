@@ -1,4 +1,4 @@
-# pi-audit-harness
+# TraceQuire
 
 本地 Agent 源码审计客户端，面向 Java/Spring 源码的有界候选调用链、受控取证、传播核查和可复核报告。
 

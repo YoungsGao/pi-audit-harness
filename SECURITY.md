@@ -18,7 +18,7 @@
 
 ## 范围
 
-pi-audit-harness 是本地桌面应用，以下问题属于重点关注范围：
+TraceQuire 是本地桌面应用，以下问题属于重点关注范围：
 
 - 凭据处理：API Key 的存储、回显、日志与导出泄露
 - Electron 边界：渲染进程到主进程的 IPC 逃逸、`contextIsolation` 绕过

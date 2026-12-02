@@ -1,4 +1,4 @@
-# pi-audit-harness 桌面客户端
+# TraceQuire 桌面客户端
 
 Electron + React + TypeScript，业务后端由 utilityProcess 承载。当前验证平台 Windows x64，凭据使用 Windows Credential Manager，数据库使用 Node 内置 SQLite。
 

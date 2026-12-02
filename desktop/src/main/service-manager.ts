@@ -69,7 +69,7 @@ export class ServiceManager {
     ) => Promise<string | null> = async (file) => {
       const selected = await dialog.showSaveDialog({
         title: '另存审计结果',
-        defaultPath: `pi-audit-harness-${file.reportId}.${file.format}`,
+        defaultPath: `TraceQuire-${file.reportId}.${file.format}`,
         filters: [
           {
             name: file.format === 'json' ? 'JSON 审计结果' : 'HTML 审计报告',
