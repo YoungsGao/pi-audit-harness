@@ -33,7 +33,7 @@ function createWindow(): void {
     height: 760,
     minWidth: 860,
     minHeight: 600,
-    title: 'pi-audit-harness',
+    title: 'TraceQuire',
     icon: appIcon,
     autoHideMenuBar: true,
     webPreferences: {
@@ -114,7 +114,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('app:get-info', (event): AppInfo => {
     assertClient(event)
     return {
-      name: 'pi-audit-harness',
+      name: 'TraceQuire',
       version: app.getVersion(),
       electron: process.versions.electron,
       node: process.versions.node

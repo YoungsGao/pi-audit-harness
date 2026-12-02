@@ -61,7 +61,7 @@ void app.whenReady().then(async () => {
         readFileSync(resolve('tests/fixtures/scan-java', file), 'utf8').replace(/\r?\n/g, '\r\n')
       )
     ipcMain.handle('app:get-info', () => ({
-      name: 'pi-audit-harness',
+      name: 'TraceQuire',
       version: '1',
       node: process.versions.node,
       electron: process.versions.electron

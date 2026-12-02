@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 产品由 pi-audit-harness 更名为 TraceQuire。
+
 ## [0.9.0] - 2026-12-01
 
 ### 新增

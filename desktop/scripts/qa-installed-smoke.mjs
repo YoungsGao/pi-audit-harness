@@ -27,7 +27,7 @@ const registry = await run(
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); @(Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'pi-audit-harness' } | Select-Object InstallLocation) | ConvertTo-Json -Compress"
+    "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); @(Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -in @('pi-audit-harness', 'TraceQuire') } | Select-Object InstallLocation) | ConvertTo-Json -Compress"
   ],
   { windowsHide: true, timeout: 15000 }
 )
@@ -43,7 +43,7 @@ for (const entry of Array.isArray(registered) ? registered : [registered]) {
   )
 }
 await run(installer, ['/S', '/D=' + target], { windowsHide: true, timeout: 120000 })
-const exe = join(target, 'pi-audit-harness.exe')
+const exe = join(target, 'TraceQuire.exe')
 await access(exe)
 const portProbe = createServer()
 await new Promise((r) => portProbe.listen(0, '127.0.0.1', r))
@@ -296,7 +296,7 @@ try {
   } catch (error) {
     if (ownCredentialCreated) credentialError = error
   }
-  await run(join(target, 'Uninstall pi-audit-harness.exe'), ['/S'], {
+  await run(join(target, 'Uninstall TraceQuire.exe'), ['/S'], {
     windowsHide: true,
     timeout: 120000
   })

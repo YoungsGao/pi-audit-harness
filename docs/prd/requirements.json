@@ -1,5 +1,5 @@
 {
-  "product": "pi-audit-harness",
+  "product": "TraceQuire",
   "date": "2026-11-05",
   "source": {
     "path": "PRD 原文快照（已内嵌于需求页面）",
@@ -1730,7 +1730,7 @@
           "id": "UI-04",
           "module": "M08",
           "title": "冷色主题与配置页布局",
-          "description": "产品统一命名 pi-audit-harness，使用深蓝/青蓝界面及完整宽度配置布局。",
+          "description": "产品统一命名 TraceQuire，使用深蓝/青蓝界面及完整宽度配置布局。",
           "acceptance": [
             "模型与工具页利用右侧空间",
             "按钮 hover 保持浅色文字对比",

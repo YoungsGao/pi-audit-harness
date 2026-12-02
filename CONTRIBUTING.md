@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你关注 pi-audit-harness。本项目目前以单人维护为主，欢迎通过 Issue 反馈问题、通过 Pull Request 提交改进。
+感谢你关注 TraceQuire。本项目目前以单人维护为主，欢迎通过 Issue 反馈问题、通过 Pull Request 提交改进。
 
 ## 开发环境
 
