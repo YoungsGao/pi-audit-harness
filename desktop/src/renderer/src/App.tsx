@@ -247,7 +247,7 @@ function App(): React.JSX.Element {
         <div className="brand-lockup">
           <img className="brand-mark" src={appIcon} width="36" height="36" alt="" />
           <div className="brand-copy">
-            <div className="brand">pi-audit-harness</div>
+            <div className="brand">TraceQuire</div>
             <p>源码审计工作台</p>
           </div>
         </div>

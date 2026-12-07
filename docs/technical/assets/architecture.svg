@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="508" viewBox="0 0 1000 508" role="img" aria-labelledby="title desc" lang="zh-CN">
-  <title id="title">pi-audit-harness 桌面审计工作台架构</title>
+  <title id="title">TraceQuire 桌面审计工作台架构</title>
   <desc id="desc">React 工作台通过预加载桥接调用 Electron 主进程。主进程通过带认证的本机 HTTP 访问审计服务。服务读写 SQLite，调用本机 Python MCP 扩展，并在获得源码发送授权后请求选定模型。</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#3c536a"/></marker>
